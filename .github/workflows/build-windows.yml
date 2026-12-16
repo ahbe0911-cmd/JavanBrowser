@@ -1,0 +1,102 @@
+name: Build & Release Javan Browser (Windows x64)
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Latest Stable CEF (Windows x64)
+        shell: pwsh
+        run: |
+          $indexUrl = "https://cef-builds.spotifycdn.com/index.json"
+          $index = Invoke-RestMethod -Uri $indexUrl
+          $latest = $index.windows64.versions | Where-Object { $_.channel -eq "stable" } | Select-Object -First 1
+          $standardFile = $latest.files | Where-Object { $_.type -eq "standard" } | Select-Object -First 1
+          $downloadUrl = "https://cef-builds.spotifycdn.com/$($standardFile.name)"
+          Write-Host "Downloading CEF: $downloadUrl"
+          Invoke-WebRequest -Uri $downloadUrl -OutFile "cef.tar.bz2"
+
+          7z x cef.tar.bz2 -y
+          7z x cef.tar -y
+          $extractedDir = Get-ChildItem -Directory -Filter "cef_binary_*" | Select-Object -First 1
+          Rename-Item -Path $extractedDir.FullName -NewName "cef"
+          Remove-Item cef.tar.bz2, cef.tar
+
+      - name: Download SQLite Amalgamation
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path third_party/sqlite
+          Invoke-WebRequest -Uri "https://www.sqlite.org/2024/sqlite-amalgamation-3470200.zip" -OutFile "sqlite.zip"
+          Expand-Archive -Path "sqlite.zip" -DestinationPath "sqlite_tmp" -Force
+          $sqliteDir = Get-ChildItem -Directory -Path "sqlite_tmp" | Select-Object -First 1
+          Copy-Item -Path "$($sqliteDir.FullName)/sqlite3.c" -Destination "third_party/sqlite/"
+          Copy-Item -Path "$($sqliteDir.FullName)/sqlite3.h" -Destination "third_party/sqlite/"
+          Remove-Item sqlite.zip
+          Remove-Item sqlite_tmp -Recurse -Force
+
+      - name: Setup MSVC Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure with CMake & Ninja
+        run: |
+          cmake -G "Ninja" -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build JavanBrowser.exe
+        run: |
+          cmake --build build --config Release --target JavanBrowser
+
+      - name: Stage Distribution Files & Build Portable ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/JavanBrowser
+          New-Item -ItemType Directory -Force -Path release
+
+          Copy-Item -Path "build/JavanBrowser.exe" -Destination "dist/JavanBrowser/"
+          Copy-Item -Path "build/*.dll" -Destination "dist/JavanBrowser/"
+          Copy-Item -Path "build/*.bin" -Destination "dist/JavanBrowser/" -ErrorAction SilentlyContinue
+          Copy-Item -Path "build/*.pak" -Destination "dist/JavanBrowser/"
+          Copy-Item -Path "build/*.dat" -Destination "dist/JavanBrowser/"
+          Copy-Item -Path "build/locales" -Destination "dist/JavanBrowser/locales" -Recurse
+          Copy-Item -Path "build/ui" -Destination "dist/JavanBrowser/ui" -Recurse
+
+          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.0.0-Windows-x64.zip" -Force
+
+      - name: Build Windows Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-Not (Test-Path $iscc)) {
+            choco install innosetup -y
+          }
+          & $iscc installer/JavanBrowser.iss
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: JavanBrowser-v1.0.0-Windows-x64
+          path: |
+            release/JavanBrowser-v1.0.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.0.0.exe
+
+      - name: Publish GitHub Release (on version tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/JavanBrowser-v1.0.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.0.0.exe
+          generate_release_notes: true

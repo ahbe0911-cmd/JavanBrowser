@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Javan Browser — داشبورد کافی‌نت</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <aside id="sidebar" class="sidebar">
+        <div class="sidebar-header">
+            <div class="brand">
+                <span class="brand-dot"></span>
+                <span>Javan Browser</span>
+            </div>
+            <button id="toggleSidebarBtn" class="icon-btn" title="بستن/باز کردن سایدبار">☰</button>
+        </div>
+
+        <div class="sidebar-section">
+            <div class="section-label">نشست مشتری</div>
+            <button id="endCustomerSessionBtn" class="btn-danger-full">
+                🧹 پایان کار مشتری و پاک‌سازی
+            </button>
+        </div>
+
+        <div class="sidebar-section">
+            <div class="section-label">ابزارهای سریع کافی‌نت</div>
+            <div class="quick-tools-list">
+                <button class="tool-item" data-url="https://www.ilovepdf.com">📄 تبدیل و ویرایش PDF</button>
+                <button class="tool-item" data-url="https://squoosh.app">🖼️ فشرده‌سازی تصویر</button>
+                <button class="tool-item" data-url="https://time.ir">📅 تقویم و تبدیل تاریخ</button>
+                <button class="tool-item" id="openCalcBtn">🧮 ماشین حساب سریع</button>
+                <button class="tool-item" id="openNoteBtn">📝 یادداشت فوری</button>
+            </div>
+        </div>
+
+        <div class="sidebar-section">
+            <div class="section-label">مدیریت مرورگر</div>
+            <div class="quick-tools-list">
+                <button class="tool-item" data-url="https://chromewebstore.google.com">🧩 فروشگاه افزونه‌ها</button>
+                <button class="tool-item" id="addSiteModalBtn">➕ افزودن سامانه جدید</button>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <div class="topbar-right">
+                <button id="mobileSidebarBtn" class="icon-btn" title="سایدبار">☰</button>
+                <div class="datetime-box">
+                    <span id="clock" class="clock">00:00</span>
+                    <span id="jalaliDate" class="date">...</span>
+                </div>
+            </div>
+
+            <div class="search-wrapper">
+                <form id="searchForm">
+                    <input type="text" id="searchInput" placeholder="جستجو در گوگل یا وارد کردن آدرس سایت (URL)..." autocomplete="off">
+                    <button type="submit">جستجو</button>
+                </form>
+            </div>
+
+            <div class="topbar-left">
+                <button id="themeToggleBtn" class="icon-btn" title="تغییر پوسته شب/روز">☀️</button>
+            </div>
+        </header>
+
+        <section class="categories-bar" id="categoriesBar"></section>
+        <section class="systems-grid" id="systemsGrid"></section>
+    </main>
+
+    <div id="siteModal" class="modal hidden">
+        <div class="modal-card">
+            <h3>افزودن سامانه جدید</h3>
+            <form id="addSiteForm">
+                <label>نام سامانه</label>
+                <input type="text" id="siteName" required placeholder="مثلاً: سامانه سجام">
+
+                <label>آدرس اینترنتی (URL)</label>
+                <input type="url" id="siteUrl" required placeholder="https://sejam.ir">
+
+                <label>دسته‌بندی</label>
+                <select id="siteCategory"></select>
+
+                <div class="modal-actions">
+                    <button type="submit" class="btn-primary">ذخیره سامانه</button>
+                    <button type="button" id="closeModalBtn" class="btn-secondary">انصراف</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
