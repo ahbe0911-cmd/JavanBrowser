@@ -8,6 +8,7 @@
 
 namespace {
 int g_live_browser_count = 0;
+bool g_session_restart_pending = false;
 }
 
 JavanClient::JavanClient(std::filesystem::path session_dir)
@@ -52,6 +53,7 @@ void JavanClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
 
 void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
+    if (g_session_restart_pending) g_session_restart_pending = false;
     if (!main_browser_) main_browser_ = browser;
     browser_list_.push_back(browser);
     ++g_live_browser_count;
@@ -75,7 +77,7 @@ void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
         window_ = nullptr;
         if (closing_window) closing_window->Close();
     }
-    if (g_live_browser_count == 0) CefQuitMessageLoop();
+    if (g_live_browser_count == 0 && !g_session_restart_pending) CefQuitMessageLoop();
 }
 
 bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
@@ -99,6 +101,7 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
     if (message->GetName() == "javan_clear_customer_session") {
         CefRefPtr<CefRequestContext> old_context = browser->GetHost()->GetRequestContext();
         const std::filesystem::path old_dir = session_dir_;
+        g_session_restart_pending = true;
         JavanApp::OpenNewCustomerWindow();
         SessionManager::Instance().ClearAndScheduleDelete(old_context, old_dir);
         for (const auto& open_browser : browser_list_) {
