@@ -72,7 +72,7 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
     CEF_REQUIRE_UI_THREAD();
     if (message->GetName() == "javan_navigate_main") {
         CefRefPtr<CefListValue> arguments = message->GetArgumentList();
-        if (!arguments || arguments->GetSize() < 1 || !arguments->GetType(0) == VTYPE_STRING)
+        if (!arguments || arguments->GetSize() < 1 || arguments->GetType(0) != VTYPE_STRING)
             return true;
         const std::string target = arguments->GetString(0).ToString();
         const bool is_http = target.rfind("https://", 0) == 0 ||
