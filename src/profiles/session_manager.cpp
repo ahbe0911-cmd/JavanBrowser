@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <chrono>
 #include "include/cef_cookie.h"
+#include "include/cef_request_context_handler.h"
 #include "include/wrapper/cef_helpers.h"
 
 namespace {

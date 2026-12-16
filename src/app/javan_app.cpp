@@ -19,7 +19,8 @@ std::string GetDashboardUrl() {
     std::filesystem::path dashboard_path =
         std::filesystem::path(buffer).parent_path() / L"ui" / L"dashboard" / L"index.html";
 
-    std::string path_str = dashboard_path.u8string();
+    const auto utf8_path = dashboard_path.u8string();
+    std::string path_str(reinterpret_cast<const char*>(utf8_path.data()), utf8_path.size());
     std::replace(path_str.begin(), path_str.end(), '\\', '/');
     return "file:///" + path_str;
 }

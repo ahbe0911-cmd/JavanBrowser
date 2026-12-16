@@ -21,7 +21,8 @@ bool DbManager::Initialize(const std::filesystem::path& db_path) {
     }
 
     std::filesystem::create_directories(db_path.parent_path());
-    std::string utf8_path = db_path.u8string();
+    const auto u8_path = db_path.u8string();
+    std::string utf8_path(reinterpret_cast<const char*>(u8_path.data()), u8_path.size());
 
     if (sqlite3_open(utf8_path.c_str(), &db_) != SQLITE_OK) {
         Close();
