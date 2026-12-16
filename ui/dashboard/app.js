@@ -1,172 +1,45 @@
-const DEFAULT_CATEGORIES = [
-    "همه",
-    "سامانه‌های دولتی",
-    "خدمات بانکی",
-    "بیمه و تأمین اجتماعی",
-    "مالیات و امور اقتصادی",
-    "سامانه‌های قضایی",
-    "آموزش و دانشگاه",
-    "خدمات خودرو",
-    "ثبت احوال و پست"
-];
-
-const DEFAULT_SYSTEMS = [
-    { id: 1, name: "پنجره ملی خدمات دولت", url: "https://my.gov.ir", category: "سامانه‌های دولتی" },
-    { id: 2, name: "سامانه ثنا (عدل ایران)", url: "https://adliran.ir", category: "سامانه‌های قضایی" },
-    { id: 3, name: "تأمین اجتماعی (من)", url: "https://es.tamin.ir", category: "بیمه و تأمین اجتماعی" },
-    { id: 4, name: "درگاه ملی خدمات مالیات", url: "https://my.tax.gov.ir", category: "مالیات و امور اقتصادی" },
-    { id: 5, name: "سازمان سنجش", url: "https://sanjesh.org", category: "آموزش و دانشگاه" },
-    { id: 6, name: "پنجره واحد آموزش و پرورش", url: "https://my.medu.ir", category: "آموزش و دانشگاه" },
-    { id: 7, name: "سامانه سخا (پلیس)", url: "https://sakha.epolice.ir", category: "خدمات خودرو" },
-    { id: 8, name: "دریافت گواهی کد پستی", url: "https://gnaf2.post.ir", category: "ثبت احوال و پست" },
-    { id: 9, name: "ثبت چک صیادی (بانک مرکزی)", url: "https://cbi.ir", category: "خدمات بانکی" }
-];
-
-let systems = JSON.parse(localStorage.getItem("javan_systems")) || DEFAULT_SYSTEMS;
-let activeCategory = "همه";
-
-function updateDateTime() {
-    const now = new Date();
-    document.getElementById("clock").textContent = now.toLocaleTimeString("fa-IR", {
-        hour: "2-digit",
-        minute: "2-digit"
-    });
-    document.getElementById("jalaliDate").textContent = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric"
-    }).format(now);
-}
-setInterval(updateDateTime, 1000);
-updateDateTime();
-
-function renderCategories() {
-    const bar = document.getElementById("categoriesBar");
-    const select = document.getElementById("siteCategory");
-    bar.innerHTML = "";
-    select.innerHTML = "";
-
-    DEFAULT_CATEGORIES.forEach(cat => {
-        const btn = document.createElement("button");
-        btn.className = `cat-chip ${cat === activeCategory ? "active" : ""}`;
-        btn.textContent = cat;
-        btn.onclick = () => {
-            activeCategory = cat;
-            renderCategories();
-            renderSystems();
-        };
-        bar.appendChild(btn);
-
-        if (cat !== "همه") {
-            const opt = document.createElement("option");
-            opt.value = cat;
-            opt.textContent = cat;
-            select.appendChild(opt);
-        }
-    });
-}
-
-function renderSystems() {
-    const grid = document.getElementById("systemsGrid");
-    grid.innerHTML = "";
-
-    const filtered = activeCategory === "همه"
-        ? systems
-        : systems.filter(s => s.category === activeCategory);
-
-    filtered.forEach(site => {
-        const card = document.createElement("a");
-        card.className = "system-card";
-        card.href = site.url;
-
-        const title = document.createElement("div");
-        title.className = "system-title";
-        title.textContent = site.name;
-
-        const url = document.createElement("div");
-        url.className = "system-url";
-        url.textContent = site.url.replace(/^https?:\/\//, "");
-
-        const delBtn = document.createElement("button");
-        delBtn.className = "delete-site-btn";
-        delBtn.textContent = "✕";
-        delBtn.title = "حذف سامانه";
-        delBtn.onclick = (e) => {
-            e.preventDefault();
-            systems = systems.filter(item => item.id !== site.id);
-            localStorage.setItem("javan_systems", JSON.stringify(systems));
-            renderSystems();
-        };
-
-        card.appendChild(title);
-        card.appendChild(url);
-        card.appendChild(delBtn);
-        grid.appendChild(card);
-    });
-}
-
-document.getElementById("searchForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const q = document.getElementById("searchInput").value.trim();
-    if (!q) return;
-
-    if (/^(https?:\/\/)?([\w-]+\.)+[\w-]+(\/.*)?$/i.test(q)) {
-        window.location.href = q.startsWith("http") ? q : `https://${q}`;
-    } else {
-        window.location.href = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
-    }
-});
-
-const themeBtn = document.getElementById("themeToggleBtn");
-const savedTheme = localStorage.getItem("javan_theme") || "dark";
-document.documentElement.setAttribute("data-theme", savedTheme);
-themeBtn.textContent = savedTheme === "dark" ? "☀️" : "🌙";
-
-themeBtn.onclick = () => {
-    const current = document.documentElement.getAttribute("data-theme");
-    const next = current === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", next);
-    localStorage.setItem("javan_theme", next);
-    themeBtn.textContent = next === "dark" ? "☀️" : "🌙";
-};
-
-const sidebar = document.getElementById("sidebar");
-document.getElementById("toggleSidebarBtn").onclick = () => sidebar.classList.toggle("collapsed");
-document.getElementById("mobileSidebarBtn").onclick = () => sidebar.classList.toggle("collapsed");
-
-document.querySelectorAll(".tool-item[data-url]").forEach(btn => {
-    btn.onclick = () => {
-        window.location.href = btn.getAttribute("data-url");
-    };
-});
-
-const modal = document.getElementById("siteModal");
-document.getElementById("addSiteModalBtn").onclick = () => modal.classList.remove("hidden");
-document.getElementById("closeModalBtn").onclick = () => modal.classList.add("hidden");
-
-document.getElementById("addSiteForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const name = document.getElementById("siteName").value.trim();
-    const url = document.getElementById("siteUrl").value.trim();
-    const category = document.getElementById("siteCategory").value;
-
-    systems.push({ id: Date.now(), name, url, category });
-    localStorage.setItem("javan_systems", JSON.stringify(systems));
-    renderSystems();
-    e.target.reset();
-    modal.classList.add("hidden");
-});
-
-document.getElementById("endCustomerSessionBtn").onclick = () => {
-    if (confirm("آیا مطمئن هستید؟ تمام کوکی‌ها، تاریخچه و نشست مشتری فعلی پاک خواهد شد.")) {
-        if (window.javanBridge && typeof window.javanBridge.clearCustomerSession === "function") {
-            window.javanBridge.clearCustomerSession();
-        } else {
-            alert("درخواست پاک‌سازی ثبت شد.");
-        }
-    }
-};
-
-renderCategories();
-renderSystems();
+"use strict";
+const CATS=["همه","سامانه‌های دولتی","خدمات بانکی","بیمه و تأمین اجتماعی","مالیات و امور اقتصادی","سامانه‌های قضایی","آموزش و دانشگاه","خدمات خودرو","ثبت احوال و پست","سایر خدمات"];
+const DEFAULTS=[
+{id:"gov",name:"پنجره ملی خدمات دولت",url:"https://my.gov.ir",category:"سامانه‌های دولتی",icon:"🏛️",favorite:true},
+{id:"adliran",name:"عدل ایران و ثنا",url:"https://adliran.ir",category:"سامانه‌های قضایی",icon:"⚖️",favorite:true},
+{id:"tamin",name:"تأمین اجتماعی",url:"https://es.tamin.ir",category:"بیمه و تأمین اجتماعی",icon:"🩺",favorite:true},
+{id:"tax",name:"درگاه ملی خدمات مالیات",url:"https://my.tax.gov.ir",category:"مالیات و امور اقتصادی",icon:"🧾",favorite:true},
+{id:"sanjesh",name:"سازمان سنجش",url:"https://sanjesh.org",category:"آموزش و دانشگاه",icon:"🎓",favorite:false},
+{id:"medu",name:"پنجره واحد آموزش و پرورش",url:"https://my.medu.ir",category:"آموزش و دانشگاه",icon:"📚",favorite:false},
+{id:"sakha",name:"سامانه سخا پلیس",url:"https://sakha.epolice.ir",category:"خدمات خودرو",icon:"🚘",favorite:false},
+{id:"post",name:"دریافت گواهی کد پستی",url:"https://gnaf2.post.ir",category:"ثبت احوال و پست",icon:"📮",favorite:false},
+{id:"cbi",name:"بانک مرکزی",url:"https://www.cbi.ir",category:"خدمات بانکی",icon:"🏦",favorite:false}];
+const $=id=>document.getElementById(id);
+function load(key,fallback){try{const x=localStorage.getItem(key);return x?JSON.parse(x):fallback}catch(_){return fallback}}
+function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch(_){toast("ذخیره‌سازی در دسترس نیست.")}}
+let sites=load("javan_systems_v2",null);if(!Array.isArray(sites)){const old=load("javan_systems",null);sites=Array.isArray(old)?old.map(s=>Object.assign({icon:"🌐",favorite:false},s)):DEFAULTS.slice();save("javan_systems_v2",sites)}
+let recent=load("javan_recent_v2",[]);if(!Array.isArray(recent))recent=[];
+let view="home",category="همه",editId=null,timer;
+function toast(message){$("toast").textContent=message;$("toast").classList.add("show");clearTimeout(timer);timer=setTimeout(()=>$("toast").classList.remove("show"),2300)}
+function urlOf(raw){let s=String(raw||"").trim();if(!s)return null;if(!/^https?:\/\//i.test(s))s="https://"+s.replace(/^\/+/, "");try{const u=new URL(s);return u.protocol==="http:"||u.protocol==="https:"?u.href:null}catch(_){return null}}
+function host(url){try{return new URL(url).hostname.replace(/^www\./,"")}catch(_){return url}}
+function clock(){const n=new Date();$("clock").textContent=n.toLocaleTimeString("fa-IR",{hour:"2-digit",minute:"2-digit"});$("jalaliDate").textContent=new Intl.DateTimeFormat("fa-IR-u-ca-persian",{weekday:"short",day:"numeric",month:"short"}).format(n)}
+clock();setInterval(clock,15000);
+function renderCats(){const bar=$("categoriesBar"),select=$("siteCategory");bar.textContent="";select.textContent="";CATS.forEach(c=>{const b=document.createElement("button");b.className="chip"+(c===category?" active":"");b.textContent=c;b.onclick=()=>{category=c;renderCats();renderSites()};bar.appendChild(b);if(c!=="همه"){const o=document.createElement("option");o.value=c;o.textContent=c;select.appendChild(o)}})}
+function updateHeading(){const labels={home:["صفحه اصلی","سامانه‌های پرکاربرد","دسترسی سریع به خدمات موردنیاز مشتریان"],favorites:["نشانک‌ها","سامانه‌های نشان‌شده","دسترسی به سایت‌های منتخب"],recent:["بازدیدهای اخیر","آخرین سامانه‌های بازشده","سوابق بازدید در همین نشست کاری"]}[view];$("pageHeading").textContent=labels[0];$("systemsTitle").textContent=labels[1];$("systemsSubtitle").textContent=labels[2];document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));$("categoriesBar").style.display=view==="home"?"flex":"none"}
+function visibleSites(){let list=sites.slice();if(view==="favorites")list=list.filter(s=>s.favorite);if(view==="recent")list=recent.map(id=>sites.find(s=>String(s.id)===String(id))).filter(Boolean);if(view==="home"&&category!=="همه")list=list.filter(s=>s.category===category);const q=$("siteFilter").value.trim().toLowerCase();if(q)list=list.filter(s=>(s.name+" "+s.url+" "+s.category).toLowerCase().includes(q));return list}
+function action(label,symbol,cls,fn){const b=document.createElement("button");b.type="button";b.className="action "+cls;b.textContent=symbol;b.title=label;b.setAttribute("aria-label",label);b.onclick=fn;return b}
+function renderSites(){const grid=$("systemsGrid");grid.textContent="";const list=visibleSites();$("emptyState").hidden=list.length>0;list.forEach(s=>{const card=document.createElement("article");card.className="card";const a=document.createElement("a");a.className="site-link";a.href=s.url;a.onclick=()=>addRecent(s.id);const icon=document.createElement("span");icon.className="site-icon";icon.textContent=s.icon||"🌐";const copy=document.createElement("span");copy.className="site-copy";const name=document.createElement("b");name.textContent=s.name;const domain=document.createElement("small");domain.textContent=host(s.url);const cat=document.createElement("em");cat.textContent=s.category;copy.append(name,domain,cat);a.append(icon,copy);const actions=document.createElement("div");actions.className="actions";actions.append(action("نشانک",s.favorite?"★":"☆","star"+(s.favorite?" on":""),()=>{s.favorite=!s.favorite;save("javan_systems_v2",sites);renderSites();updateFavorites()}));actions.append(action("ویرایش","✎","edit",()=>openModal(s)));actions.append(action("حذف","×","del",()=>{if(!confirm("سامانه «"+s.name+"» حذف شود؟"))return;sites=sites.filter(x=>String(x.id)!==String(s.id));recent=recent.filter(x=>String(x)!==String(s.id));save("javan_systems_v2",sites);save("javan_recent_v2",recent);renderAll();toast("سامانه حذف شد.")}));card.append(a,actions);grid.appendChild(card)})}
+function addRecent(id){recent=[id,...recent.filter(x=>String(x)!==String(id))].slice(0,8);save("javan_recent_v2",recent);renderRecent()}
+function renderRecent(){const box=$("recentList");box.textContent="";const list=recent.map(id=>sites.find(s=>String(s.id)===String(id))).filter(Boolean).slice(0,4);if(!list.length){const e=document.createElement("div");e.className="recent-empty";e.textContent="هنوز سایتی بازدید نشده است.";box.appendChild(e);return}list.forEach(s=>{const a=document.createElement("a");a.href=s.url;a.onclick=()=>addRecent(s.id);const i=document.createElement("span");i.className="recent-icon";i.textContent=s.icon||"🌐";const c=document.createElement("span");c.className="recent-copy";const b=document.createElement("b");b.textContent=s.name;const d=document.createElement("small");d.textContent=host(s.url);c.append(b,d);const e=document.createElement("em");e.textContent="↗";a.append(i,c,e);box.appendChild(a)})}
+function updateFavorites(){$("favoriteCount").textContent=String(sites.filter(s=>s.favorite).length).replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)])}
+function renderAll(){renderSites();renderRecent();updateFavorites()}
+function openModal(s){editId=s?s.id:null;$("modalTitle").textContent=s?"ویرایش سامانه":"افزودن سامانه جدید";$("siteName").value=s?s.name:"";$("siteUrl").value=s?s.url:"";$("siteCategory").value=s?s.category:"سایر خدمات";$("siteIcon").value=s?s.icon||"🌐":"🌐";$("siteModal").hidden=false;$("siteName").focus()}
+function closeModal(){$("siteModal").hidden=true;$("addSiteForm").reset();editId=null}
+$("addSiteModalBtn").onclick=()=>openModal(null);$("closeModalBtn").onclick=closeModal;$("cancelModalBtn").onclick=closeModal;$("siteModal").onclick=e=>{if(e.target===$("siteModal"))closeModal()};
+$("addSiteForm").onsubmit=e=>{e.preventDefault();const name=$("siteName").value.trim(),url=urlOf($("siteUrl").value);if(!name||!url){toast("نام یا آدرس سامانه معتبر نیست.");return}const data={name,url,category:$("siteCategory").value,icon:$("siteIcon").value.trim()||"🌐"};if(editId!==null){const s=sites.find(x=>String(x.id)===String(editId));if(s)Object.assign(s,data);toast("سامانه ویرایش شد.")}else{sites.push(Object.assign({id:"custom-"+Date.now(),favorite:false},data));toast("سامانه اضافه شد.")}save("javan_systems_v2",sites);closeModal();renderAll()};
+document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{view=b.dataset.view;category="همه";$("siteFilter").value="";updateHeading();renderCats();renderSites()});$("showRecent").onclick=()=>{view="recent";$("siteFilter").value="";updateHeading();renderSites()};$("siteFilter").oninput=renderSites;
+$("searchForm").onsubmit=e=>{e.preventDefault();const q=$("searchInput").value.trim();if(!q)return;const looks=/^(https?:\/\/|www\.)/i.test(q)||/^[\w.-]+\.[a-z]{2,}(\/.*)?$/i.test(q);if(looks){const u=urlOf(q);if(u)location.href=u;else toast("آدرس سایت معتبر نیست.")}else{const engine=$("searchEngine").value;location.href=(engine==="bing"?"https://www.bing.com/search?q=":"https://www.google.com/search?q=")+encodeURIComponent(q)}};
+const theme=localStorage.getItem("javan_theme_v2")||localStorage.getItem("javan_theme")||"dark";document.documentElement.dataset.theme=theme;$("themeToggleBtn").textContent=theme==="dark"?"☼":"☾";$("themeToggleBtn").onclick=()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;localStorage.setItem("javan_theme_v2",t);$("themeToggleBtn").textContent=t==="dark"?"☼":"☾"};
+$("collapseSidebar").onclick=()=>$("sidebar").classList.toggle("collapsed");
+$("endCustomerSessionBtn").onclick=()=>{if(!confirm("نشست مشتری پایان یابد و کوکی‌ها پاک شوند؟"))return;if(window.javanBridge&&typeof window.javanBridge.clearCustomerSession==="function")window.javanBridge.clearCustomerSession();else toast("اتصال پاک‌سازی نشست در دسترس نیست.")};
+$("backupButton").onclick=()=>{const data={version:1,systems:sites,recent:recent,notes:localStorage.getItem("javan_operator_notes")||""};const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download="javan-browser-backup.json";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(u);toast("فایل پشتیبان آماده شد.")};
+$("importButton").onclick=()=>$("importFile").click();$("importFile").onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(reader.result);if(!Array.isArray(data.systems))throw 0;const valid=data.systems.filter(s=>s&&s.name&&urlOf(s.url)).map(s=>Object.assign({},s,{url:urlOf(s.url),icon:s.icon||"🌐",favorite:!!s.favorite}));if(!confirm("پشتیبان شامل "+valid.length+" سامانه است. فهرست فعلی جایگزین شود؟"))return;sites=valid;recent=Array.isArray(data.recent)?data.recent:[];save("javan_systems_v2",sites);save("javan_recent_v2",recent);if(typeof data.notes==="string")localStorage.setItem("javan_operator_notes",data.notes);renderAll();toast("پشتیبان بازیابی شد.")}catch(_){toast("فایل پشتیبان معتبر نیست.")}e.target.value=""};reader.readAsText(f)};
+$("openNotes").onclick=()=>{$("operatorNotes").value=localStorage.getItem("javan_operator_notes")||"";$("notesModal").hidden=false};function closeNotes(){$("notesModal").hidden=true}$("closeNotes").onclick=closeNotes;$("cancelNotes").onclick=closeNotes;$("saveNotes").onclick=()=>{localStorage.setItem("javan_operator_notes",$("operatorNotes").value);closeNotes();toast("یادداشت ذخیره شد.")};
+renderCats();updateHeading();renderAll();
