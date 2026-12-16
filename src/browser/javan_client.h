@@ -38,6 +38,7 @@ private:
     std::filesystem::path session_dir_;
     CefRefPtr<CefTextfield> address_field_;
     CefRefPtr<CefWindow> window_;
+    CefRefPtr<CefBrowser> main_browser_;
 
     IMPLEMENT_REFCOUNTING(JavanClient);
 };
