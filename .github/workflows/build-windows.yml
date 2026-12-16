@@ -1,4 +1,4 @@
-name: Build & Release Javan Browser (Windows x64)
+name: Build & Release Javan Browser v1.1.0 (Windows x64)
 
 on:
   push:
