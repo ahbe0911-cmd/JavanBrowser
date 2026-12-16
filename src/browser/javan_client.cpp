@@ -78,6 +78,7 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         const bool is_http = target.rfind("https://", 0) == 0 ||
                              target.rfind("http://", 0) == 0;
         if (is_http && main_browser_ && main_browser_->GetMainFrame()) {
+            main_browser_->GetHost()->SetFocus(true);
             main_browser_->GetMainFrame()->LoadURL(target);
         }
         return true;
