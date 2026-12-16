@@ -1,4 +1,4 @@
-name: Build & Release Javan Browser v1.1.0 (Windows x64)
+name: Build & Release Javan Browser v1.2.0 (Windows x64)
 
 on:
   push:
@@ -32,6 +32,25 @@ jobs:
           if (-not $extractedDir) { throw "CEF extraction failed." }
           Rename-Item -Path $extractedDir.FullName -NewName "cef"
           Remove-Item cef.tar.bz2, cef.tar
+
+      - name: Download and bundle Vazirmatn font
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:TEMP "vazirmatn-v33.003.zip"
+          $extract = Join-Path $env:TEMP "vazirmatn-v33.003"
+          New-Item -ItemType Directory -Force -Path "ui/assets/fonts" | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip" -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $fontFiles = Get-ChildItem -Path $extract -Recurse -File
+          $webFont = $fontFiles | Where-Object { $_.Name -eq "Vazirmatn[wght].woff2" } | Select-Object -First 1
+          $regularFont = $fontFiles | Where-Object { $_.Name -eq "Vazirmatn-Regular.ttf" } | Select-Object -First 1
+          $license = $fontFiles | Where-Object { $_.Name -eq "OFL.txt" } | Select-Object -First 1
+          if (-not $webFont) { throw "Vazirmatn variable WOFF2 font was not found in the official archive." }
+          Copy-Item -LiteralPath $webFont.FullName -Destination "ui/assets/fonts/Vazirmatn.woff2" -Force
+          if ($regularFont) { Copy-Item -LiteralPath $regularFont.FullName -Destination "ui/assets/fonts/Vazirmatn-Regular.ttf" -Force }
+          if ($license) { Copy-Item -LiteralPath $license.FullName -Destination "ui/assets/fonts/OFL.txt" -Force }
+          Remove-Item $archive -Force
+          Remove-Item $extract -Recurse -Force
 
       - name: Download SQLite Amalgamation
         shell: pwsh
@@ -69,7 +88,7 @@ jobs:
           Copy-Item -Path "build/*.dat" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/locales" -Destination "dist/JavanBrowser/locales" -Recurse
           Copy-Item -Path "build/ui" -Destination "dist/JavanBrowser/ui" -Recurse
-          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.1.0-Windows-x64.zip" -Force
+          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.2.0-Windows-x64.zip" -Force
 
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh
@@ -82,16 +101,16 @@ jobs:
       - name: Verify release files
         shell: pwsh
         run: |
-          if (-not (Test-Path "release/JavanBrowser-v1.1.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
-          if (-not (Test-Path "release/JavanBrowser-Setup-v1.1.0.exe")) { throw "Installer EXE missing." }
+          if (-not (Test-Path "release/JavanBrowser-v1.2.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
+          if (-not (Test-Path "release/JavanBrowser-Setup-v1.2.0.exe")) { throw "Installer EXE missing." }
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: JavanBrowser-v1.1.0-Windows-x64
+          name: JavanBrowser-v1.2.0-Windows-x64
           path: |
-            release/JavanBrowser-v1.1.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.1.0.exe
+            release/JavanBrowser-v1.2.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.2.0.exe
           if-no-files-found: error
           retention-days: 90
 
@@ -100,6 +119,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            release/JavanBrowser-v1.1.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.1.0.exe
+            release/JavanBrowser-v1.2.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.2.0.exe
           generate_release_notes: true
