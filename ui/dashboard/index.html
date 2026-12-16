@@ -1,24 +1,54 @@
 <!doctype html>
-<html lang="fa" dir="rtl" data-theme="dark">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>Javan Browser</title><link rel="stylesheet" href="styles.css"></head>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Javan Browser — صفحه اصلی</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
 <body>
-<div class="layout">
-<aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-icon">J</div><div><b>Javan Browser</b><small>CAFÉNET WORKSPACE</small></div><button id="collapseSidebar" class="collapse">‹</button></div>
-  <div class="side-label">فضای کاری</div>
-  <nav><button class="nav active" data-view="home"><span>⌂</span> صفحه اصلی</button><button class="nav" data-view="favorites"><span>☆</span> نشانک‌ها <i id="favoriteCount">۰</i></button><button class="nav" data-view="recent"><span>◷</span> بازدیدهای اخیر</button></nav>
-  <div class="side-label gap-label">ابزارهای کافی‌نت</div>
-  <nav><a class="nav" href="https://www.ilovepdf.com"><span>▤</span> ابزارهای PDF <small>↗</small></a><a class="nav" href="https://squoosh.app"><span>▧</span> فشرده‌سازی تصویر <small>↗</small></a><a class="nav" href="https://time.ir"><span>▦</span> تقویم شمسی <small>↗</small></a><button class="nav" id="openNotes"><span>✎</span> یادداشت اپراتور</button></nav>
-  <div class="side-bottom"><div class="session"><div class="session-symbol">♙</div><div><b>نشست مشتری</b><small>پاک‌سازی پس از پایان کار</small></div><button id="endCustomerSessionBtn">پاک‌سازی نشست</button></div><small class="version"><i></i> نسخه 1.1.0 · Windows</small></div>
-</aside>
-<main class="main">
-<header class="topbar"><div class="crumb"><span>JAVAN</span> / <b id="pageHeading">صفحه اصلی</b></div><div class="top-actions"><div class="date"><span id="jalaliDate">...</span><b id="clock">--:--</b></div><button class="icon-btn" id="backupButton" title="پشتیبان‌گیری">⇩</button><button class="icon-btn" id="importButton" title="بازیابی">⇧</button><input id="importFile" type="file" accept=".json,application/json" hidden><button class="icon-btn" id="themeToggleBtn" title="پوسته روشن/تاریک">☼</button></div></header>
-<section class="hero"><div class="hero-glow"></div><div class="hero-copy"><div class="eyebrow"><i></i> مرکز خدمات هوشمند کافی‌نت</div><h1>همه‌چیز برای شروع،<br><em>همین‌جاست.</em></h1><p>سامانه‌های پرکاربرد و ابزارهای روزمره را از یک نقطه مدیریت کنید.</p><form id="searchForm" class="search"><span>⌕</span><input id="searchInput" autocomplete="off" placeholder="نام سامانه یا آدرس سایت را وارد کنید…"><select id="searchEngine"><option value="google">Google</option><option value="bing">Bing</option></select><button>جستجو ←</button></form><div class="search-note"><kbd>Enter</kbd> برای جستجو <span>·</span> آدرس سایت را مستقیم وارد کنید</div></div><div class="hero-graphic" aria-hidden="true"><div class="orbit o1"></div><div class="orbit o2"></div><div class="mock-window"><div class="mock-head"><i></i><i></i><i></i><span>javan://workspace</span></div><div class="mock-content"><b></b><div><i></i><i></i><i></i></div><small></small></div></div><label>✦ دسترسی سریع</label></div></section>
-<section class="section"><div class="section-head"><div><small>YOUR SHORTCUTS</small><h2 id="systemsTitle">سامانه‌های پرکاربرد</h2><p id="systemsSubtitle">دسترسی سریع به خدمات موردنیاز مشتریان</p></div><div class="section-controls"><label class="filter">⌕ <input id="siteFilter" placeholder="فیلتر سامانه‌ها"></label><button class="add" id="addSiteModalBtn">＋ افزودن سامانه</button></div></div><div id="categoriesBar" class="categories"></div><div id="systemsGrid" class="cards"></div><div id="emptyState" class="empty" hidden><b>موردی پیدا نشد</b><p>عبارت دیگری جستجو کنید یا سامانه جدیدی اضافه کنید.</p></div></section>
-<section class="lower"><div class="panel"><div class="panel-head"><div><small>RECENT ACTIVITY</small><h3>آخرین بازدیدها</h3></div><button id="showRecent">مشاهده همه ←</button></div><div id="recentList" class="recent"></div></div><div class="panel"><div class="panel-head"><div><small>QUICK TOOLS</small><h3>ابزارهای کاربردی</h3></div></div><div class="tools"><a href="https://www.ilovepdf.com"><i class="pdf">PDF</i><span><b>مدیریت PDF</b><small>تبدیل و ویرایش فایل</small></span><em>↗</em></a><a href="https://squoosh.app"><i class="image">▧</i><span><b>بهینه‌سازی تصویر</b><small>کاهش حجم عکس</small></span><em>↗</em></a><a href="https://time.ir"><i class="calendar">▦</i><span><b>تقویم شمسی</b><small>تاریخ و مناسبت‌ها</small></span><em>↗</em></a></div></div></section>
-<footer>Javan Browser <span>طراحی‌شده برای جریان کاری سریع‌تر در کافی‌نت</span></footer>
-</main></div>
-<div class="backdrop" id="siteModal" hidden><section class="modal"><header><div><small>CUSTOM SHORTCUT</small><h3 id="modalTitle">افزودن سامانه جدید</h3></div><button class="icon-btn" id="closeModalBtn">×</button></header><form id="addSiteForm"><label for="siteName">نام سامانه</label><input id="siteName" required maxlength="60" placeholder="مثلاً سامانه خدمات دولت"><label for="siteUrl">آدرس اینترنتی</label><input id="siteUrl" required maxlength="300" dir="ltr" placeholder="https://example.ir"><div class="form-row"><div><label for="siteCategory">دسته‌بندی</label><select id="siteCategory"></select></div><div><label for="siteIcon">آیکون</label><input id="siteIcon" maxlength="4" value="🌐"></div></div><div class="modal-actions"><button class="primary">ذخیره سامانه</button><button type="button" class="secondary" id="cancelModalBtn">انصراف</button></div></form></section></div>
-<div class="backdrop" id="notesModal" hidden><section class="modal"><header><div><small>OPERATOR NOTES</small><h3>یادداشت اپراتور</h3></div><button class="icon-btn" id="closeNotes">×</button></header><p class="note-hint">یادداشت‌ها فقط روی همین رایانه ذخیره می‌شوند.</p><textarea id="operatorNotes" rows="7" placeholder="یادداشت کاری خود را بنویسید…"></textarea><div class="modal-actions"><button class="primary" id="saveNotes">ذخیره</button><button class="secondary" id="cancelNotes">بستن</button></div></section></div>
-<div class="toast" id="toast"></div><script src="app.js"></script>
-</body></html>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+  <header class="topline">
+    <div class="brand">
+      <span class="brand-mark">J</span>
+      <span class="brand-copy"><b>Javan Browser</b><small>CAFENET WORKSPACE</small></span>
+    </div>
+    <div class="top-status"><span class="status-dot"></span> مرکز خدمات هوشمند کافی‌نت</div>
+  </header>
+
+  <main class="home-main">
+    <div class="welcome-mark"><span>J</span><i></i><i></i><i></i></div>
+    <div class="eyebrow"><span></span> فضای کاری شما آماده است</div>
+    <h1>همه‌چیز برای شروع،<br><em>همین‌جاست.</em></h1>
+    <p class="intro">جستجو کنید، آدرس وارد کنید یا یکی از سامانه‌های سمت راست را انتخاب کنید.</p>
+
+    <form id="searchForm" class="search-box">
+      <div class="google-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.91c-.58 2.96-2.26 5.48-4.73 7.18l7.64 5.92c4.46-4.11 7.16-10.16 7.16-17.57z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.88.93 7.55 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.88l-7.64-5.92c-2.12 1.42-4.83 2.26-8.27 2.26-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+      </div>
+      <input id="searchInput" type="text" autocomplete="off" spellcheck="false" placeholder="در گوگل جستجو کنید یا آدرس سایت را وارد کنید..." aria-label="جستجو در گوگل یا ورود آدرس">
+      <button type="submit"><span>جستجو</span><b>↵</b></button>
+    </form>
+
+    <div class="search-meta">
+      <span><i class="keycap">Enter</i> برای جستجو</span>
+      <span class="meta-separator"></span>
+      <span>جستجوی پیش‌فرض با Google</span>
+    </div>
+
+    <div class="home-hint">
+      <div class="hint-icon">✦</div>
+      <div><b>دسترسی سریع به خدمات</b><span>دسته‌بندی سامانه‌ها و سایت‌های کافی‌نت در پنل سمت راست قرار دارد.</span></div>
+    </div>
+  </main>
+
+  <footer class="home-footer">
+    <span>JAVAN BROWSER <i>•</i> نسخه 1.2.0</span>
+    <span id="jalaliDate"> </span>
+    <span id="clock">--:--</span>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
