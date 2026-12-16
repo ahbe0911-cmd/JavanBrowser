@@ -68,6 +68,7 @@ jobs:
           Copy-Item -Path "build/JavanBrowser.exe" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/*.dll" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/*.bin" -Destination "dist/JavanBrowser/" -ErrorAction SilentlyContinue
+          Copy-Item -Path "build/vk_swiftshader_icd.json" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/*.pak" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/*.dat" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/locales" -Destination "dist/JavanBrowser/locales" -Recurse
