@@ -26,7 +26,12 @@ void JavanClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
     CEF_REQUIRE_UI_THREAD();
     if (main_browser_ && browser && browser->IsSame(main_browser_) &&
         frame && frame->IsMain() && address_field_) {
-        address_field_->SetText(url);
+        const std::string address = url.ToString();
+        if (address.rfind("file:///", 0) == 0) {
+            address_field_->SetText("");
+        } else {
+            address_field_->SetText(url);
+        }
     }
 }
 
@@ -35,7 +40,13 @@ void JavanClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
     CEF_REQUIRE_UI_THREAD();
     if (main_browser_ && browser && browser->IsSame(main_browser_) && window_) {
         const std::string page_title = title.ToString();
-        window_->SetTitle(page_title.empty() ? "Javan Browser" : page_title + " — Javan Browser");
+        if (page_title.empty()) {
+            window_->SetTitle("Javan Browser");
+        } else if (page_title.rfind("Javan Browser", 0) == 0) {
+            window_->SetTitle(page_title);
+        } else {
+            window_->SetTitle(page_title + " — Javan Browser");
+        }
     }
 }
 
