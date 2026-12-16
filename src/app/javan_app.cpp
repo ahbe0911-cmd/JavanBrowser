@@ -140,11 +140,21 @@ private:
 
 class JavanBrowserViewDelegate : public CefBrowserViewDelegate {
 public:
+    explicit JavanBrowserViewDelegate(bool sidebar = false) : sidebar_(sidebar) {}
+
     cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
     cef_chrome_toolbar_type_t GetChromeToolbarType(CefRefPtr<CefBrowserView> browser_view) override {
         return CEF_CTT_NONE;
     }
+    CefSize GetPreferredSize(CefRefPtr<CefView> view) override {
+        return sidebar_ ? CefSize(320, 760) : CefSize(1000, 700);
+    }
+    CefSize GetMinimumSize(CefRefPtr<CefView> view) override {
+        return sidebar_ ? CefSize(280, 360) : CefSize(600, 400);
+    }
+
 private:
+    bool sidebar_;
     IMPLEMENT_REFCOUNTING(JavanBrowserViewDelegate);
 };
 
@@ -204,7 +214,6 @@ public:
         toolbar_panel_->SetBackgroundColor(0xFF172033);
         workspace_panel_->SetBackgroundColor(0xFF0B1220);
         root_panel_->SetBackgroundColor(0xFF0B1220);
-        sidebar_browser_view_->SetPreferredSize(CefSize(320, 900));
         toolbar_panel_->AddChildView(back_button_);
         toolbar_panel_->AddChildView(forward_button_);
         toolbar_panel_->AddChildView(reload_button_);
@@ -319,13 +328,16 @@ void JavanApp::OpenNewCustomerWindow() {
         SessionManager::Instance().CreateCustomerContext(session_dir);
     CefRefPtr<JavanClient> client(new JavanClient(session_dir));
     CefBrowserSettings browser_settings;
-    CefRefPtr<JavanBrowserViewDelegate> view_delegate = new JavanBrowserViewDelegate();
+    CefRefPtr<JavanBrowserViewDelegate> main_view_delegate =
+        new JavanBrowserViewDelegate(false);
+    CefRefPtr<JavanBrowserViewDelegate> sidebar_view_delegate =
+        new JavanBrowserViewDelegate(true);
     CefRefPtr<CefBrowserView> browser_view = CefBrowserView::CreateBrowserView(
         client, GetDashboardUrl(), browser_settings, nullptr, customer_context,
-        view_delegate);
+        main_view_delegate);
     CefRefPtr<CefBrowserView> sidebar_browser_view = CefBrowserView::CreateBrowserView(
         client, GetSidebarUrl(), browser_settings, nullptr, customer_context,
-        view_delegate);
+        sidebar_view_delegate);
     CefWindow::CreateTopLevelWindow(
         new JavanWindowDelegate(browser_view, sidebar_browser_view, client));
 }
