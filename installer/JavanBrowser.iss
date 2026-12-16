@@ -1,5 +1,5 @@
 #define MyAppName "Javan Browser"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Javan Cafinet"
 #define MyAppExeName "JavanBrowser.exe"
 
@@ -11,11 +11,9 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\JavanBrowser
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
-
 MinVersion=10.0
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-
 OutputDir=..\release
 OutputBaseFilename=JavanBrowser-Setup-v{#MyAppVersion}
 Compression=lzma2
