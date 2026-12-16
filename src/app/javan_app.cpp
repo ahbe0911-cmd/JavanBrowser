@@ -9,6 +9,7 @@
 #include <string>
 
 #include "include/cef_parser.h"
+#include "include/cef_values.h"
 #include "include/cef_v8.h"
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_browser_view.h"
@@ -92,7 +93,9 @@ public:
             arguments[0] && arguments[0]->IsString()) {
             CefRefPtr<CefProcessMessage> message =
                 CefProcessMessage::Create("javan_navigate_main");
-            message->GetArgumentList()->SetString(0, arguments[0]->GetStringValue());
+            CefRefPtr<CefListValue> message_args = message->GetArgumentList();
+            message_args->SetSize(1);
+            message_args->SetString(0, arguments[0]->GetStringValue());
             browser_->GetMainFrame()->SendProcessMessage(PID_BROWSER, message);
             retval = CefV8Value::CreateBool(true);
             return true;
@@ -261,7 +264,7 @@ private:
             CefLabelButton::CreateLabelButton(button_handler_, text);
         button->SetID(id);
         button->SetTooltipText(tooltip);
-        button->SetFontList("Segoe UI, 16px");
+        button->SetFontList("Vazirmatn, Segoe UI, 15px");
         button->SetMinimumSize(CefSize(42, 38));
         button->SetBackgroundColor(0xFF26334D);
         return button;
