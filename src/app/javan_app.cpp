@@ -159,6 +159,7 @@ public:
             [this](const CefString& value) { Navigate(value); });
 
         root_panel_ = CefPanel::CreatePanel(nullptr);
+        workspace_panel_ = CefPanel::CreatePanel(nullptr);
         toolbar_panel_ = CefPanel::CreatePanel(nullptr);
         back_button_ = CreateToolbarButton(1, "‹", "بازگشت");
         forward_button_ = CreateToolbarButton(2, "›", "جلو");
