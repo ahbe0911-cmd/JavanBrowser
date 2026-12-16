@@ -57,7 +57,7 @@ std::string GetDashboardUrl() {
 }
 
 std::string GetSidebarUrl() {
-    return GetLocalUiUrl(std::filesystem::path(L"sidebar") / L"index.html");
+    return GetDashboardUrl() + "?view=sidebar";
 }
 
 std::string NormalizeAddress(const std::string& raw) {
