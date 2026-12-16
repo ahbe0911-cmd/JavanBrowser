@@ -71,7 +71,9 @@ void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     if (browser_list_.empty()) {
         SessionManager::Instance().ClearAndScheduleDelete(context, session_dir_);
         address_field_ = nullptr;
+        CefRefPtr<CefWindow> closing_window = window_;
         window_ = nullptr;
+        if (closing_window) closing_window->Close();
     }
     if (g_live_browser_count == 0) CefQuitMessageLoop();
 }
