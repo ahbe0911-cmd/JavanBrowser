@@ -3,7 +3,12 @@
 #include "profiles/session_manager.h"
 
 #include "include/cef_app.h"
+#include "include/cef_values.h"
 #include "include/wrapper/cef_helpers.h"
+
+namespace {
+int g_live_browser_count = 0;
+}
 
 JavanClient::JavanClient(std::filesystem::path session_dir)
     : session_dir_(std::move(session_dir)) {}
@@ -19,7 +24,8 @@ void JavanClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
                                   CefRefPtr<CefFrame> frame,
                                   const CefString& url) {
     CEF_REQUIRE_UI_THREAD();
-    if (frame && frame->IsMain() && address_field_) {
+    if (main_browser_ && browser && browser->IsSame(main_browser_) &&
+        frame && frame->IsMain() && address_field_) {
         address_field_->SetText(url);
     }
 }
@@ -27,7 +33,7 @@ void JavanClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
 void JavanClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
                                 const CefString& title) {
     CEF_REQUIRE_UI_THREAD();
-    if (window_) {
+    if (main_browser_ && browser && browser->IsSame(main_browser_) && window_) {
         const std::string page_title = title.ToString();
         window_->SetTitle(page_title.empty() ? "Javan Browser" : page_title + " — Javan Browser");
     }
@@ -35,24 +41,28 @@ void JavanClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
 
 void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
+    if (!main_browser_) main_browser_ = browser;
     browser_list_.push_back(browser);
+    ++g_live_browser_count;
 }
 
 void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
     CefRefPtr<CefRequestContext> context = browser->GetHost()->GetRequestContext();
+    if (main_browser_ && main_browser_->IsSame(browser)) main_browser_ = nullptr;
     for (auto it = browser_list_.begin(); it != browser_list_.end(); ++it) {
         if ((*it)->IsSame(browser)) {
             browser_list_.erase(it);
             break;
         }
     }
+    if (g_live_browser_count > 0) --g_live_browser_count;
     if (browser_list_.empty()) {
         SessionManager::Instance().ClearAndScheduleDelete(context, session_dir_);
         address_field_ = nullptr;
         window_ = nullptr;
-        CefQuitMessageLoop();
     }
+    if (g_live_browser_count == 0) CefQuitMessageLoop();
 }
 
 bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
@@ -60,12 +70,26 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                            CefProcessId source_process,
                                            CefRefPtr<CefProcessMessage> message) {
     CEF_REQUIRE_UI_THREAD();
+    if (message->GetName() == "javan_navigate_main") {
+        CefRefPtr<CefListValue> arguments = message->GetArgumentList();
+        if (!arguments || arguments->GetSize() < 1 || !arguments->GetType(0) == VTYPE_STRING)
+            return true;
+        const std::string target = arguments->GetString(0).ToString();
+        const bool is_http = target.rfind("https://", 0) == 0 ||
+                             target.rfind("http://", 0) == 0;
+        if (is_http && main_browser_ && main_browser_->GetMainFrame()) {
+            main_browser_->GetMainFrame()->LoadURL(target);
+        }
+        return true;
+    }
     if (message->GetName() == "javan_clear_customer_session") {
         CefRefPtr<CefRequestContext> old_context = browser->GetHost()->GetRequestContext();
         const std::filesystem::path old_dir = session_dir_;
         JavanApp::OpenNewCustomerWindow();
         SessionManager::Instance().ClearAndScheduleDelete(old_context, old_dir);
-        browser->GetHost()->CloseBrowser(true);
+        for (const auto& open_browser : browser_list_) {
+            if (open_browser) open_browser->GetHost()->CloseBrowser(true);
+        }
         return true;
     }
     return false;
