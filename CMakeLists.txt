@@ -52,6 +52,7 @@ target_link_libraries(JavanBrowser PRIVATE
     libcef_lib
     libcef_dll_wrapper
     crypt32
+    gdi32
     ${CEF_STANDARD_LIBS}
 )
 
