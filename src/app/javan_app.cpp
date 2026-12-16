@@ -216,6 +216,7 @@ public:
 
         root_panel_->AddChildView(toolbar_panel_);
         root_panel_->AddChildView(workspace_panel_);
+        root_layout->SetFlexForView(toolbar_panel_, 0);
         root_layout->SetFlexForView(workspace_panel_, 1);
         window->AddChildView(root_panel_);
         window->SetTitle("Javan Browser");
