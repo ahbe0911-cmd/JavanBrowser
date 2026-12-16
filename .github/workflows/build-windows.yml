@@ -12,7 +12,6 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,17 +19,17 @@ jobs:
       - name: Download Latest Stable CEF (Windows x64)
         shell: pwsh
         run: |
-          $indexUrl = "https://cef-builds.spotifycdn.com/index.json"
-          $index = Invoke-RestMethod -Uri $indexUrl
+          $index = Invoke-RestMethod -Uri "https://cef-builds.spotifycdn.com/index.json"
           $latest = $index.windows64.versions | Where-Object { $_.channel -eq "stable" } | Select-Object -First 1
           $standardFile = $latest.files | Where-Object { $_.type -eq "standard" } | Select-Object -First 1
+          if (-not $standardFile) { throw "Stable CEF Windows x64 package was not found." }
           $downloadUrl = "https://cef-builds.spotifycdn.com/$($standardFile.name)"
           Write-Host "Downloading CEF: $downloadUrl"
           Invoke-WebRequest -Uri $downloadUrl -OutFile "cef.tar.bz2"
-
           7z x cef.tar.bz2 -y
           7z x cef.tar -y
           $extractedDir = Get-ChildItem -Directory -Filter "cef_binary_*" | Select-Object -First 1
+          if (-not $extractedDir) { throw "CEF extraction failed." }
           Rename-Item -Path $extractedDir.FullName -NewName "cef"
           Remove-Item cef.tar.bz2, cef.tar
 
@@ -52,52 +51,55 @@ jobs:
           arch: x64
 
       - name: Configure with CMake & Ninja
-        run: |
-          cmake -G "Ninja" -B build -DCMAKE_BUILD_TYPE=Release
+        run: cmake -G "Ninja" -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build JavanBrowser.exe
-        run: |
-          cmake --build build --config Release --target JavanBrowser
+        run: cmake --build build --config Release --target JavanBrowser
 
-      - name: Stage Distribution Files & Build Portable ZIP
+      - name: Stage Distribution Files
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/JavanBrowser
           New-Item -ItemType Directory -Force -Path release
-
           Copy-Item -Path "build/JavanBrowser.exe" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/*.dll" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/*.bin" -Destination "dist/JavanBrowser/" -ErrorAction SilentlyContinue
-          Copy-Item -Path "build/vk_swiftshader_icd.json" -Destination "dist/JavanBrowser/"
+          Copy-Item -Path "build/vk_swiftshader_icd.json" -Destination "dist/JavanBrowser/" -ErrorAction SilentlyContinue
           Copy-Item -Path "build/*.pak" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/*.dat" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/locales" -Destination "dist/JavanBrowser/locales" -Recurse
           Copy-Item -Path "build/ui" -Destination "dist/JavanBrowser/ui" -Recurse
-
-          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.0.0-Windows-x64.zip" -Force
+          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.1.0-Windows-x64.zip" -Force
 
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          if (-Not (Test-Path $iscc)) {
-            choco install innosetup -y
-          }
+          if (-Not (Test-Path $iscc)) { choco install innosetup -y }
           & $iscc installer/JavanBrowser.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+
+      - name: Verify release files
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "release/JavanBrowser-v1.1.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
+          if (-not (Test-Path "release/JavanBrowser-Setup-v1.1.0.exe")) { throw "Installer EXE missing." }
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: JavanBrowser-v1.0.0-Windows-x64
+          name: JavanBrowser-v1.1.0-Windows-x64
           path: |
-            release/JavanBrowser-v1.0.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.0.0.exe
+            release/JavanBrowser-v1.1.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.1.0.exe
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Publish GitHub Release (on version tag)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            release/JavanBrowser-v1.0.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.0.0.exe
+            release/JavanBrowser-v1.1.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.1.0.exe
           generate_release_notes: true
