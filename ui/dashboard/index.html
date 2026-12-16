@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Javan Browser — صفحه اصلی</title>
+  <title>Javan Browser</title>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
-  <div class="ambient ambient-one"></div>
+<body data-mode="home">
+  <div class="home-root">
+<div class="ambient ambient-one"></div>
   <div class="ambient ambient-two"></div>
   <header class="topline">
     <div class="brand">
@@ -49,6 +50,60 @@
     <span id="jalaliDate"> </span>
     <span id="clock">--:--</span>
   </footer>
+  </div>
+  <div class="sidebar-root">
+<div class="sidebar-shell">
+    <header class="sidebar-header">
+      <div class="brand-row">
+        <span class="brand-mark">J</span>
+        <span class="brand-copy"><b>Javan Browser</b><small>CAFENET WORKSPACE</small></span>
+        <span class="online-dot" title="آماده"></span>
+      </div>
+      <div class="sidebar-subtitle">پنل دسترسی خدمات</div>
+      <div class="quick-nav">
+        <button class="quick-button active" data-view="all"><span class="quick-icon">▦</span><span>همه سامانه‌ها</span></button>
+        <button class="quick-button" data-view="favorites"><span class="quick-icon">☆</span><span>نشانک‌ها</span><b id="favoriteCount">۰</b></button>
+        <button class="quick-button" data-view="recent"><span class="quick-icon">◷</span><span>بازدید اخیر</span></button>
+      </div>
+    </header>
+
+    <div class="sidebar-tools">
+      <label class="site-search"><span>⌕</span><input id="siteSearch" type="search" placeholder="جستجوی سامانه‌ها..." autocomplete="off"></label>
+      <div class="list-heading"><span id="listTitle">دسته‌بندی خدمات</span><small id="siteCount">۹ سامانه</small></div>
+    </div>
+
+    <main id="categoryList" class="category-list"></main>
+
+    <footer class="sidebar-footer">
+      <button id="addSiteBtn" class="add-site"><span>＋</span> افزودن سامانه جدید</button>
+      <div class="footer-actions">
+        <button id="backupBtn" title="پشتیبان‌گیری">⇩</button>
+        <button id="restoreBtn" title="بازیابی پشتیبان">⇧</button>
+        <button id="clearSessionBtn" title="پایان نشست مشتری">⏻</button>
+        <input id="restoreFile" type="file" accept=".json,application/json" hidden>
+        <span>نسخه 1.2.0</span>
+      </div>
+    </footer>
+  </div>
+
+  <div id="siteModal" class="modal-backdrop" hidden>
+    <section class="modal">
+      <header><div><small>مدیریت میانبر</small><h2 id="modalTitle">افزودن سامانه</h2></div><button id="closeModal" class="close-modal">×</button></header>
+      <form id="siteForm">
+        <label for="siteName">نام سامانه</label>
+        <input id="siteName" required maxlength="70" placeholder="نام سامانه">
+        <label for="siteUrl">آدرس اینترنتی</label>
+        <input id="siteUrl" required maxlength="300" dir="ltr" placeholder="https://example.ir">
+        <label for="siteCategory">دسته‌بندی</label>
+        <select id="siteCategory"></select>
+        <label for="siteIcon">نماد سامانه (ایموجی)</label>
+        <input id="siteIcon" maxlength="5" value="🌐">
+        <div class="modal-actions"><button class="save-button" type="submit">ذخیره</button><button class="cancel-button" id="cancelModal" type="button">انصراف</button></div>
+      </form>
+    </section>
+  </div>
+  <div id="toast" class="toast"></div>
+  </div>
   <script src="app.js"></script>
 </body>
 </html>
