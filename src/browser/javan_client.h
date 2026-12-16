@@ -3,27 +3,41 @@
 #include <filesystem>
 #include <list>
 #include "include/cef_client.h"
+#include "include/cef_display_handler.h"
 #include "include/cef_life_span_handler.h"
+#include "include/views/cef_textfield.h"
+#include "include/views/cef_window.h"
 
 class JavanClient : public CefClient,
-                    public CefLifeSpanHandler {
+                    public CefLifeSpanHandler,
+                    public CefDisplayHandler {
 public:
     explicit JavanClient(std::filesystem::path session_dir = {});
 
-    // CefClient
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+    CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+
     bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                   CefRefPtr<CefFrame> frame,
                                   CefProcessId source_process,
                                   CefRefPtr<CefProcessMessage> message) override;
-
-    // CefLifeSpanHandler
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
     void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
+
+    void OnAddressChange(CefRefPtr<CefBrowser> browser,
+                         CefRefPtr<CefFrame> frame,
+                         const CefString& url) override;
+    void OnTitleChange(CefRefPtr<CefBrowser> browser,
+                       const CefString& title) override;
+
+    void SetBrowserChrome(CefRefPtr<CefTextfield> address_field,
+                          CefRefPtr<CefWindow> window);
 
 private:
     std::list<CefRefPtr<CefBrowser>> browser_list_;
     std::filesystem::path session_dir_;
+    CefRefPtr<CefTextfield> address_field_;
+    CefRefPtr<CefWindow> window_;
 
     IMPLEMENT_REFCOUNTING(JavanClient);
 };

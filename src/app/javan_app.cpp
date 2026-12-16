@@ -5,96 +5,256 @@
 #include <windows.h>
 #include <algorithm>
 #include <filesystem>
+#include <functional>
+#include <string>
 
+#include "include/cef_parser.h"
 #include "include/cef_v8.h"
+#include "include/views/cef_box_layout.h"
 #include "include/views/cef_browser_view.h"
+#include "include/views/cef_label_button.h"
+#include "include/views/cef_panel.h"
+#include "include/views/cef_textfield.h"
+#include "include/views/cef_textfield_delegate.h"
 #include "include/views/cef_window.h"
 #include "include/wrapper/cef_helpers.h"
 
 namespace {
+
+std::string EncodeFilePath(const std::string& input) {
+    static const char hex[] = "0123456789ABCDEF";
+    std::string output;
+    output.reserve(input.size());
+    for (unsigned char ch : input) {
+        const bool safe = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                          (ch >= '0' && ch <= '9') || ch == '/' || ch == ':' ||
+                          ch == '-' || ch == '_' || ch == '.' || ch == '~';
+        if (safe) output.push_back(static_cast<char>(ch));
+        else {
+            output.push_back('%');
+            output.push_back(hex[(ch >> 4) & 0x0F]);
+            output.push_back(hex[ch & 0x0F]);
+        }
+    }
+    return output;
+}
 
 std::string GetDashboardUrl() {
     wchar_t buffer[MAX_PATH] = {0};
     GetModuleFileNameW(nullptr, buffer, MAX_PATH);
     std::filesystem::path dashboard_path =
         std::filesystem::path(buffer).parent_path() / L"ui" / L"dashboard" / L"index.html";
-
     const auto utf8_path = dashboard_path.u8string();
-    std::string path_str(reinterpret_cast<const char*>(utf8_path.data()), utf8_path.size());
-    std::replace(path_str.begin(), path_str.end(), '\\', '/');
-    return "file:///" + path_str;
+    const std::string path(reinterpret_cast<const char*>(utf8_path.data()), utf8_path.size());
+    std::string normalized = path;
+    std::replace(normalized.begin(), normalized.end(), '\\', '/');
+    return "file:///" + EncodeFilePath(normalized);
+}
+
+std::string NormalizeAddress(const std::string& raw) {
+    std::string value = raw;
+    const auto first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    const auto last = value.find_last_not_of(" \t\r\n");
+    value = value.substr(first, last - first + 1);
+    if (value.find("://") != std::string::npos ||
+        value.rfind("file:", 0) == 0 || value.rfind("about:", 0) == 0) return value;
+    const bool has_space = value.find_first_of(" \t\r\n") != std::string::npos;
+    const bool looks_like_host = !has_space &&
+        (value == "localhost" || value.find('.') != std::string::npos);
+    if (looks_like_host) return "https://" + value;
+    return "https://www.google.com/search?q=" +
+           CefURIEncode(CefString(value), false).ToString();
 }
 
 class JavanV8Handler : public CefV8Handler {
 public:
     explicit JavanV8Handler(CefRefPtr<CefBrowser> browser) : browser_(browser) {}
-
-    bool Execute(const CefString& name,
-                 CefRefPtr<CefV8Value> object,
-                 const CefV8ValueList& arguments,
-                 CefRefPtr<CefV8Value>& retval,
+    bool Execute(const CefString& name, CefRefPtr<CefV8Value> object,
+                 const CefV8ValueList& arguments, CefRefPtr<CefV8Value>& retval,
                  CefString& exception) override {
         if (name == "clearCustomerSession" && browser_) {
-            CefRefPtr<CefProcessMessage> msg =
+            CefRefPtr<CefProcessMessage> message =
                 CefProcessMessage::Create("javan_clear_customer_session");
-            browser_->GetMainFrame()->SendProcessMessage(PID_BROWSER, msg);
+            browser_->GetMainFrame()->SendProcessMessage(PID_BROWSER, message);
             retval = CefV8Value::CreateBool(true);
             return true;
         }
         return false;
     }
-
 private:
     CefRefPtr<CefBrowser> browser_;
     IMPLEMENT_REFCOUNTING(JavanV8Handler);
 };
 
+class ToolbarButtonHandler : public CefButtonDelegate {
+public:
+    explicit ToolbarButtonHandler(std::function<void(int)> callback)
+        : callback_(std::move(callback)) {}
+    void OnButtonPressed(CefRefPtr<CefButton> button) override {
+        if (callback_ && button) callback_(button->GetID());
+    }
+private:
+    std::function<void(int)> callback_;
+    IMPLEMENT_REFCOUNTING(ToolbarButtonHandler);
+};
+
+class AddressTextfieldHandler : public CefTextfieldDelegate {
+public:
+    explicit AddressTextfieldHandler(std::function<void(const CefString&)> callback)
+        : callback_(std::move(callback)) {}
+    bool OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) override {
+        if (event.type == KEYEVENT_KEYUP && event.windows_key_code == VK_RETURN) {
+            if (callback_ && textfield) callback_(textfield->GetText());
+            return true;
+        }
+        return false;
+    }
+    CefSize GetPreferredSize(CefRefPtr<CefView> view) override {
+        return CefSize(520, 38);
+    }
+private:
+    std::function<void(const CefString&)> callback_;
+    IMPLEMENT_REFCOUNTING(AddressTextfieldHandler);
+};
+
 class JavanBrowserViewDelegate : public CefBrowserViewDelegate {
 public:
-    cef_runtime_style_t GetBrowserRuntimeStyle() override {
-        return CEF_RUNTIME_STYLE_CHROME;
+    cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+    cef_chrome_toolbar_type_t GetChromeToolbarType(CefRefPtr<CefBrowserView> browser_view) override {
+        return CEF_CTT_NONE;
     }
-
-    cef_chrome_toolbar_type_t GetChromeToolbarType(
-        CefRefPtr<CefBrowserView> browser_view) override {
-        return CEF_CTT_NORMAL;
-    }
-
 private:
     IMPLEMENT_REFCOUNTING(JavanBrowserViewDelegate);
 };
 
 class JavanWindowDelegate : public CefWindowDelegate {
 public:
-    explicit JavanWindowDelegate(CefRefPtr<CefBrowserView> browser_view)
-        : browser_view_(browser_view) {}
+    JavanWindowDelegate(CefRefPtr<CefBrowserView> browser_view, CefRefPtr<JavanClient> client)
+        : browser_view_(browser_view), client_(client) {
+        button_handler_ = new ToolbarButtonHandler(
+            [this](int id) { HandleToolbarButton(id); });
+        address_handler_ = new AddressTextfieldHandler(
+            [this](const CefString& value) { Navigate(value); });
 
-    cef_runtime_style_t GetWindowRuntimeStyle() override {
-        return CEF_RUNTIME_STYLE_CHROME;
+        root_panel_ = CefPanel::CreatePanel(nullptr);
+        toolbar_panel_ = CefPanel::CreatePanel(nullptr);
+        back_button_ = CreateToolbarButton(1, "‹", "بازگشت");
+        forward_button_ = CreateToolbarButton(2, "›", "جلو");
+        reload_button_ = CreateToolbarButton(3, "⟳", "بارگذاری مجدد");
+        home_button_ = CreateToolbarButton(4, "⌂", "صفحه اصلی");
+        go_button_ = CreateToolbarButton(5, "برو", "رفتن به نشانی");
+
+        address_field_ = CefTextfield::CreateTextfield(address_handler_);
+        address_field_->SetID(100);
+        address_field_->SetPlaceholderText("جستجو یا نشانی وب را وارد کنید");
+        address_field_->SetAccessibleName("نوار نشانی Javan Browser");
+        address_field_->SetFontList("Vazirmatn, Segoe UI, 14px");
+        address_field_->SetBackgroundColor(0xFF111827);
     }
 
+    cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+
     void OnWindowCreated(CefRefPtr<CefWindow> window) override {
-        window->AddChildView(browser_view_);
-        window->SetTitle("Javan Browser — نشست ایزوله مشتری");
+        CefBoxLayoutSettings root_settings;
+        root_settings.horizontal = 0;
+        root_settings.default_flex = 1;
+        root_settings.between_child_spacing = 0;
+        CefRefPtr<CefBoxLayout> root_layout = root_panel_->SetToBoxLayout(root_settings);
+
+        CefBoxLayoutSettings toolbar_settings;
+        toolbar_settings.horizontal = 1;
+        toolbar_settings.default_flex = 0;
+        toolbar_settings.between_child_spacing = 7;
+        toolbar_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+        CefRefPtr<CefBoxLayout> toolbar_layout = toolbar_panel_->SetToBoxLayout(toolbar_settings);
+
+        toolbar_panel_->SetBackgroundColor(0xFF172033);
+        root_panel_->SetBackgroundColor(0xFF0B1220);
+        toolbar_panel_->AddChildView(back_button_);
+        toolbar_panel_->AddChildView(forward_button_);
+        toolbar_panel_->AddChildView(reload_button_);
+        toolbar_panel_->AddChildView(home_button_);
+        toolbar_panel_->AddChildView(address_field_);
+        toolbar_panel_->AddChildView(go_button_);
+        toolbar_layout->SetFlexForView(address_field_, 1);
+
+        root_panel_->AddChildView(toolbar_panel_);
+        root_panel_->AddChildView(browser_view_);
+        root_layout->SetFlexForView(browser_view_, 1);
+        window->AddChildView(root_panel_);
+        window->SetTitle("Javan Browser");
+        client_->SetBrowserChrome(address_field_, window);
         window->Show();
         browser_view_->RequestFocus();
     }
 
     void OnWindowDestroyed(CefRefPtr<CefWindow> window) override {
+        if (client_) client_->SetBrowserChrome(nullptr, nullptr);
+        address_field_ = nullptr;
         browser_view_ = nullptr;
+        root_panel_ = nullptr;
+        toolbar_panel_ = nullptr;
+        client_ = nullptr;
     }
 
     bool CanClose(CefRefPtr<CefWindow> window) override {
-        CefRefPtr<CefBrowser> browser = browser_view_->GetBrowser();
+        CefRefPtr<CefBrowser> browser = browser_view_ ? browser_view_->GetBrowser() : nullptr;
         return browser ? browser->GetHost()->TryCloseBrowser() : true;
     }
 
     CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override {
-        return CefRect(100, 100, 1280, 800);
+        return CefRect(80, 60, 1360, 860);
     }
 
 private:
+    CefRefPtr<CefLabelButton> CreateToolbarButton(int id, const CefString& text,
+                                                   const CefString& tooltip) {
+        CefRefPtr<CefLabelButton> button =
+            CefLabelButton::CreateLabelButton(button_handler_, text);
+        button->SetID(id);
+        button->SetTooltipText(tooltip);
+        button->SetFontList("Segoe UI, 16px");
+        button->SetMinimumSize(CefSize(42, 38));
+        button->SetBackgroundColor(0xFF26334D);
+        return button;
+    }
+
+    void HandleToolbarButton(int id) {
+        CEF_REQUIRE_UI_THREAD();
+        CefRefPtr<CefBrowser> browser = browser_view_ ? browser_view_->GetBrowser() : nullptr;
+        if (!browser) return;
+        switch (id) {
+            case 1: if (browser->CanGoBack()) browser->GoBack(); break;
+            case 2: if (browser->CanGoForward()) browser->GoForward(); break;
+            case 3: browser->Reload(); break;
+            case 4: browser->GetMainFrame()->LoadURL(GetDashboardUrl()); break;
+            case 5: Navigate(address_field_->GetText()); break;
+            default: break;
+        }
+    }
+
+    void Navigate(const CefString& input) {
+        CEF_REQUIRE_UI_THREAD();
+        if (!browser_view_ || !address_field_) return;
+        const std::string url = NormalizeAddress(input.ToString());
+        if (url.empty()) return;
+        CefRefPtr<CefBrowser> browser = browser_view_->GetBrowser();
+        if (browser && browser->GetMainFrame()) browser->GetMainFrame()->LoadURL(url);
+    }
+
     CefRefPtr<CefBrowserView> browser_view_;
+    CefRefPtr<JavanClient> client_;
+    CefRefPtr<CefPanel> root_panel_;
+    CefRefPtr<CefPanel> toolbar_panel_;
+    CefRefPtr<CefLabelButton> back_button_;
+    CefRefPtr<CefLabelButton> forward_button_;
+    CefRefPtr<CefLabelButton> reload_button_;
+    CefRefPtr<CefLabelButton> home_button_;
+    CefRefPtr<CefLabelButton> go_button_;
+    CefRefPtr<CefTextfield> address_field_;
+    CefRefPtr<ToolbarButtonHandler> button_handler_;
+    CefRefPtr<AddressTextfieldHandler> address_handler_;
     IMPLEMENT_REFCOUNTING(JavanWindowDelegate);
 };
 
@@ -102,23 +262,15 @@ private:
 
 void JavanApp::OpenNewCustomerWindow() {
     CEF_REQUIRE_UI_THREAD();
-
     std::filesystem::path session_dir;
     CefRefPtr<CefRequestContext> customer_context =
         SessionManager::Instance().CreateCustomerContext(session_dir);
-
     CefRefPtr<JavanClient> client(new JavanClient(session_dir));
     CefBrowserSettings browser_settings;
-
     CefRefPtr<CefBrowserView> browser_view = CefBrowserView::CreateBrowserView(
-        client,
-        GetDashboardUrl(),
-        browser_settings,
-        nullptr,
-        customer_context,
+        client, GetDashboardUrl(), browser_settings, nullptr, customer_context,
         new JavanBrowserViewDelegate());
-
-    CefWindow::CreateTopLevelWindow(new JavanWindowDelegate(browser_view));
+    CefWindow::CreateTopLevelWindow(new JavanWindowDelegate(browser_view, client));
 }
 
 void JavanApp::OnContextInitialized() {
@@ -130,18 +282,13 @@ void JavanApp::OnContextInitialized() {
 void JavanApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
                                 CefRefPtr<CefFrame> frame,
                                 CefRefPtr<CefV8Context> context) {
-    std::string url = frame->GetURL().ToString();
-    if (url.rfind("file:///", 0) != 0) {
-        return;
-    }
-
+    const std::string url = frame->GetURL().ToString();
+    if (url.rfind("file:///", 0) != 0) return;
     CefRefPtr<CefV8Value> global = context->GetGlobal();
     CefRefPtr<CefV8Value> bridge = CefV8Value::CreateObject(nullptr, nullptr);
     CefRefPtr<CefV8Handler> handler = new JavanV8Handler(browser);
-
     CefRefPtr<CefV8Value> clear_fn =
         CefV8Value::CreateFunction("clearCustomerSession", handler);
     bridge->SetValue("clearCustomerSession", clear_fn, V8_PROPERTY_ATTRIBUTE_READONLY);
-
     global->SetValue("javanBridge", bridge, V8_PROPERTY_ATTRIBUTE_READONLY);
 }
