@@ -158,7 +158,7 @@ jobs:
         run: |
           $smoke = Join-Path $env:RUNNER_TEMP "JavanPortable"
           Expand-Archive "release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip" -DestinationPath $smoke
-          $app = Start-Process "$smoke/JavanBrowser.exe" -WorkingDirectory $smoke -PassThru
+          $app = Start-Process "$smoke/JavanBrowser.exe" -WorkingDirectory $smoke -ArgumentList "--remote-debugging-port=9231" -PassThru
           try {
             for ($n = 0; $n -lt 60; $n++) {
               Start-Sleep -Seconds 1
@@ -172,6 +172,11 @@ jobs:
             Start-Sleep -Seconds 3
             $app.Refresh()
             if ($app.HasExited -or !$app.Responding) { throw "Portable browser did not stay responsive" }
+            node installer/smoke.cjs
+            if ($LASTEXITCODE) { throw "Customer or operator renderer checks failed" }
+            if (Select-String -Path "$smoke/Data/javan_debug.log" -Pattern 'Cannot add .*BrowserView|:FATAL:') {
+              throw "CEF rejected a browser view or logged a fatal error"
+            }
             Write-Host "Portable window responsive; database created under Data"
           } finally {
             if (!$app.HasExited) {

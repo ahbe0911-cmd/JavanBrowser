@@ -192,7 +192,12 @@ public:
         return true;
     }
 
-    cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+    cef_runtime_style_t GetBrowserRuntimeStyle() override {
+        // CEF permits only one Chrome-style view per Chrome window. The
+        // long-lived operator panel owns it. Customer tabs and their real
+        // popup views must have matching styles and close independently.
+        return sidebar_ ? CEF_RUNTIME_STYLE_CHROME : CEF_RUNTIME_STYLE_ALLOY;
+    }
     cef_chrome_toolbar_type_t GetChromeToolbarType(CefRefPtr<CefBrowserView> browser_view) override {
         return CEF_CTT_NONE;
     }
