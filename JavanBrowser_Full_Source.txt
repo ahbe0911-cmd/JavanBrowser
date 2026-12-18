@@ -918,3 +918,645 @@ public:
 };
 
 }  // namespace javan::autofill
+
+===== FILE: src/browser/javan_client.cpp =====
+#include "browser/javan_client.h"
+#include "app/javan_app.h"
+#include "profiles/session_manager.h"
+
+#include "include/cef_app.h"
+#include "include/cef_values.h"
+#include "include/wrapper/cef_helpers.h"
+
+namespace {
+int g_live_browser_count = 0;
+bool g_session_restart_pending = false;
+}
+
+JavanClient::JavanClient(std::filesystem::path session_dir)
+    : session_dir_(std::move(session_dir)) {}
+
+void JavanClient::SetBrowserChrome(CefRefPtr<CefTextfield> address_field,
+                                   CefRefPtr<CefWindow> window) {
+    CEF_REQUIRE_UI_THREAD();
+    address_field_ = address_field;
+    window_ = window;
+}
+
+void JavanClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
+                                  CefRefPtr<CefFrame> frame,
+                                  const CefString& url) {
+    CEF_REQUIRE_UI_THREAD();
+    if (main_browser_ && browser && browser->IsSame(main_browser_) &&
+        frame && frame->IsMain() && address_field_) {
+        const std::string address = url.ToString();
+        if (address.rfind("file:///", 0) == 0) {
+            address_field_->SetText("");
+        } else {
+            address_field_->SetText(url);
+        }
+    }
+}
+
+void JavanClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
+                                const CefString& title) {
+    CEF_REQUIRE_UI_THREAD();
+    if (main_browser_ && browser && browser->IsSame(main_browser_) && window_) {
+        const std::string page_title = title.ToString();
+        if (page_title.empty()) {
+            window_->SetTitle("Javan Browser");
+        } else if (page_title.rfind("Javan Browser", 0) == 0) {
+            window_->SetTitle(page_title);
+        } else {
+            window_->SetTitle(page_title + " — Javan Browser");
+        }
+    }
+}
+
+void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
+    CEF_REQUIRE_UI_THREAD();
+    if (g_session_restart_pending) g_session_restart_pending = false;
+    if (!main_browser_) main_browser_ = browser;
+    browser_list_.push_back(browser);
+    ++g_live_browser_count;
+}
+
+void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+    CEF_REQUIRE_UI_THREAD();
+    CefRefPtr<CefRequestContext> context = browser->GetHost()->GetRequestContext();
+    if (main_browser_ && main_browser_->IsSame(browser)) main_browser_ = nullptr;
+    for (auto it = browser_list_.begin(); it != browser_list_.end(); ++it) {
+        if ((*it)->IsSame(browser)) {
+            browser_list_.erase(it);
+            break;
+        }
+    }
+    if (g_live_browser_count > 0) --g_live_browser_count;
+    if (browser_list_.empty()) {
+        SessionManager::Instance().ClearAndScheduleDelete(context, session_dir_);
+        address_field_ = nullptr;
+        CefRefPtr<CefWindow> closing_window = window_;
+        window_ = nullptr;
+        if (closing_window) closing_window->Close();
+    }
+    if (g_live_browser_count == 0 && !g_session_restart_pending) CefQuitMessageLoop();
+}
+
+bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
+                                           CefRefPtr<CefFrame> frame,
+                                           CefProcessId source_process,
+                                           CefRefPtr<CefProcessMessage> message) {
+    CEF_REQUIRE_UI_THREAD();
+    if (source_process != PID_RENDERER || !browser || !frame ||
+        !frame->IsMain() || !message) return false;
+    if (!JavanApp::IsTrustedUiUrl(frame->GetURL().ToString())) return false;
+    if (session_closing_ || g_session_restart_pending) return true;
+    if (message->GetName() == "javan_navigate_main") {
+        CefRefPtr<CefListValue> arguments = message->GetArgumentList();
+        if (!arguments || arguments->GetSize() < 1 || arguments->GetType(0) != VTYPE_STRING)
+            return true;
+        const std::string target = arguments->GetString(0).ToString();
+        const bool is_http = target.rfind("https://", 0) == 0 ||
+                             target.rfind("http://", 0) == 0;
+        if (is_http && main_browser_ && main_browser_->GetMainFrame()) {
+            main_browser_->GetHost()->SetFocus(true);
+            main_browser_->GetMainFrame()->LoadURL(target);
+        }
+        return true;
+    }
+    if (message->GetName() == "javan_clear_customer_session") {
+        session_closing_ = true;
+        g_session_restart_pending = true;
+        JavanApp::OpenNewCustomerWindow();
+        const auto closing_browsers = browser_list_;
+        for (const auto& open_browser : closing_browsers) {
+            if (open_browser) open_browser->GetHost()->CloseBrowser(true);
+        }
+        return true;
+    }
+    return false;
+}
+
+
+===== FILE: src/browser/javan_client.h =====
+#pragma once
+
+#include <filesystem>
+#include <list>
+#include <windows.h>
+#include <shlobj.h>
+#include "include/cef_client.h"
+#include "include/cef_display_handler.h"
+#include "include/cef_download_handler.h"
+#include "include/cef_life_span_handler.h"
+#include "include/views/cef_textfield.h"
+#include "include/views/cef_window.h"
+
+class JavanClient : public CefClient,
+                    public CefLifeSpanHandler,
+                    public CefDisplayHandler,
+                    public CefDownloadHandler {
+public:
+    explicit JavanClient(std::filesystem::path session_dir = {});
+
+    CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+    CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+
+    CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
+
+    bool OnBeforeDownload(CefRefPtr<CefBrowser> browser,
+                          CefRefPtr<CefDownloadItem> download_item,
+                          const CefString& suggested_name,
+                          CefRefPtr<CefBeforeDownloadCallback> callback) override {
+        // Let the user explicitly select a destination; never silently save
+        // customer downloads into a temporary session directory.
+        if (!callback) return false;
+        if (download_item && TryExternalDownload(download_item->GetURL().ToWString())) {
+            // Returning true without continuing cancels the internal transfer.
+            return true;
+        }
+        callback->Continue(CefString(), true);
+        return true;
+    }
+
+    bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
+                                  CefRefPtr<CefFrame> frame,
+                                  CefProcessId source_process,
+                                  CefRefPtr<CefProcessMessage> message) override;
+    void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
+    void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
+
+    void OnAddressChange(CefRefPtr<CefBrowser> browser,
+                         CefRefPtr<CefFrame> frame,
+                         const CefString& url) override;
+    void OnTitleChange(CefRefPtr<CefBrowser> browser,
+                       const CefString& title) override;
+
+    void SetBrowserChrome(CefRefPtr<CefTextfield> address_field,
+                          CefRefPtr<CefWindow> window);
+
+private:
+    static bool TryExternalDownload(const std::wstring& url) {
+        if (url.rfind(L"https://", 0) != 0 ||
+            url.find_first_of(L"\"\\\r\n\t?#@ ") != std::wstring::npos)
+            return false;
+        PWSTR folder = nullptr;
+        if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFilesX86, 0, nullptr, &folder)) || !folder)
+            return false;
+        const auto exe = std::filesystem::path(folder) / L"Internet Download Manager" / L"IDMan.exe";
+        CoTaskMemFree(folder);
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(exe, ec)) return false;
+        const std::wstring prompt = L"Send this public download URL to IDM?\n\n" + url +
+            L"\n\nChoose No to use Javan Browser.";
+        if (MessageBoxW(nullptr, prompt.c_str(), L"Javan Browser - Download",
+                        MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+            return false;
+        std::wstring command = L"\"" + exe.wstring() + L"\" /d \"" + url + L"\"";
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        PROCESS_INFORMATION process{};
+        if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE,
+                            0, nullptr, nullptr, &startup, &process))
+            return false;
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+        return true;
+    }
+
+    bool session_closing_ = false;
+    std::list<CefRefPtr<CefBrowser>> browser_list_;
+    std::filesystem::path session_dir_;
+    CefRefPtr<CefTextfield> address_field_;
+    CefRefPtr<CefWindow> window_;
+    CefRefPtr<CefBrowser> main_browser_;
+
+    IMPLEMENT_REFCOUNTING(JavanClient);
+};
+
+
+===== FILE: src/database/db_manager.cpp =====
+#include "database/db_manager.h"
+#include "security/dpapi_crypto.h"
+#include "sqlite3.h"
+
+namespace javan::db {
+
+using javan::security::DpapiCrypto;
+
+DbManager& DbManager::Instance() {
+    static DbManager instance;
+    return instance;
+}
+
+DbManager::~DbManager() {
+    Close();
+}
+
+bool DbManager::Initialize(const std::filesystem::path& db_path) {
+    if (db_) {
+        return true;
+    }
+
+    std::filesystem::create_directories(db_path.parent_path());
+    const auto u8_path = db_path.u8string();
+    std::string utf8_path(reinterpret_cast<const char*>(u8_path.data()), u8_path.size());
+
+    if (sqlite3_open(utf8_path.c_str(), &db_) != SQLITE_OK) {
+        Close();
+        return false;
+    }
+
+    sqlite3_exec(db_, "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;", nullptr, nullptr, nullptr);
+    return ExecuteSchema();
+}
+
+void DbManager::Close() {
+    if (db_) {
+        sqlite3_close(db_);
+        db_ = nullptr;
+    }
+}
+
+bool DbManager::ExecuteSchema() {
+    const char* schema_sql = R"SQL(
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            sort_order INTEGER DEFAULT 0
+        );
+
+        CREATE TABLE IF NOT EXISTS websites (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category_id INTEGER,
+            name TEXT NOT NULL,
+            url TEXT NOT NULL,
+            FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE SET NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS autofill_profiles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            first_name TEXT NOT NULL,
+            last_name TEXT NOT NULL,
+            national_code_enc TEXT NOT NULL,
+            mobile_enc TEXT NOT NULL,
+            birth_date_enc TEXT,
+            address_enc TEXT,
+            postal_code_enc TEXT,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS application_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            level TEXT NOT NULL,
+            message TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+    )SQL";
+
+    return sqlite3_exec(db_, schema_sql, nullptr, nullptr, nullptr) == SQLITE_OK;
+}
+
+bool DbManager::SaveCustomerProfile(const CustomerProfile& profile) {
+    if (!db_) return false;
+
+    auto nc_enc = DpapiCrypto::EncryptToBase64(profile.national_code);
+    auto mob_enc = DpapiCrypto::EncryptToBase64(profile.mobile);
+    auto bd_enc = DpapiCrypto::EncryptToBase64(profile.birth_date);
+    auto addr_enc = DpapiCrypto::EncryptToBase64(profile.address);
+    auto pc_enc = DpapiCrypto::EncryptToBase64(profile.postal_code);
+
+    if (!nc_enc || !mob_enc || !bd_enc || !addr_enc || !pc_enc) {
+        return false;
+    }
+
+    const char* sql = R"SQL(
+        INSERT INTO autofill_profiles
+            (first_name, last_name, national_code_enc, mobile_enc, birth_date_enc, address_enc, postal_code_enc)
+        VALUES (?, ?, ?, ?, ?, ?, ?);
+    )SQL";
+
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        return false;
+    }
+
+    sqlite3_bind_text(stmt, 1, profile.first_name.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, profile.last_name.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 3, nc_enc->c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 4, mob_enc->c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 5, bd_enc->c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 6, addr_enc->c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 7, pc_enc->c_str(), -1, SQLITE_TRANSIENT);
+
+    bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
+std::vector<CustomerProfile> DbManager::ListCustomerProfiles() {
+    std::vector<CustomerProfile> results;
+    if (!db_) return results;
+
+    const char* sql = R"SQL(
+        SELECT id, first_name, last_name, national_code_enc, mobile_enc,
+               birth_date_enc, address_enc, postal_code_enc
+        FROM autofill_profiles
+        ORDER BY id DESC;
+    )SQL";
+
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+        return results;
+    }
+
+    auto read_col = [](sqlite3_stmt* s, int idx) -> std::string {
+        const unsigned char* txt = sqlite3_column_text(s, idx);
+        return txt ? reinterpret_cast<const char*>(txt) : "";
+    };
+
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        CustomerProfile p;
+        p.id = sqlite3_column_int(stmt, 0);
+        p.first_name = read_col(stmt, 1);
+        p.last_name = read_col(stmt, 2);
+        p.national_code = DpapiCrypto::DecryptFromBase64(read_col(stmt, 3)).value_or("");
+        p.mobile = DpapiCrypto::DecryptFromBase64(read_col(stmt, 4)).value_or("");
+        p.birth_date = DpapiCrypto::DecryptFromBase64(read_col(stmt, 5)).value_or("");
+        p.address = DpapiCrypto::DecryptFromBase64(read_col(stmt, 6)).value_or("");
+        p.postal_code = DpapiCrypto::DecryptFromBase64(read_col(stmt, 7)).value_or("");
+        results.push_back(std::move(p));
+    }
+
+    sqlite3_finalize(stmt);
+    return results;
+}
+
+std::optional<CustomerProfile> DbManager::GetCustomerProfile(int id) {
+    auto all = ListCustomerProfiles();
+    for (const auto& item : all) {
+        if (item.id == id) return item;
+    }
+    return std::nullopt;
+}
+
+bool DbManager::DeleteCustomerProfile(int id) {
+    if (!db_) return false;
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db_, "DELETE FROM autofill_profiles WHERE id = ?;", -1, &stmt, nullptr) !=
+        SQLITE_OK) {
+        return false;
+    }
+    sqlite3_bind_int(stmt, 1, id);
+    bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
+}  // namespace javan::db
+
+
+===== FILE: src/database/db_manager.h =====
+#pragma once
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+struct sqlite3;
+
+namespace javan::db {
+
+struct CustomerProfile {
+    int id = 0;
+    std::string first_name;
+    std::string last_name;
+    std::string national_code;
+    std::string mobile;
+    std::string birth_date;
+    std::string address;
+    std::string postal_code;
+};
+
+class DbManager {
+public:
+    static DbManager& Instance();
+
+    bool Initialize(const std::filesystem::path& db_path);
+    void Close();
+
+    bool SaveCustomerProfile(const CustomerProfile& profile);
+    std::vector<CustomerProfile> ListCustomerProfiles();
+    std::optional<CustomerProfile> GetCustomerProfile(int id);
+    bool DeleteCustomerProfile(int id);
+
+private:
+    DbManager() = default;
+    ~DbManager();
+
+    bool ExecuteSchema();
+
+    sqlite3* db_ = nullptr;
+};
+
+}  // namespace javan::db
+
+
+===== FILE: src/profiles/session_manager.cpp =====
+#include "profiles/session_manager.h"
+
+#include <windows.h>
+#include <shlobj.h>
+#include "include/cef_cookie.h"
+#include "include/cef_request_context_handler.h"
+#include "include/wrapper/cef_helpers.h"
+
+namespace {
+
+std::filesystem::path GetUserDataDir() {
+    PWSTR local_app_data = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr,
+                                       &local_app_data)) && local_app_data) {
+        std::filesystem::path result(local_app_data);
+        CoTaskMemFree(local_app_data);
+        return result / L"JavanBrowser" / L"UserData";
+    }
+    return std::filesystem::temp_directory_path() / L"JavanBrowser" / L"UserData";
+}
+
+}  // namespace
+
+SessionManager& SessionManager::Instance() {
+    static SessionManager instance;
+    return instance;
+}
+
+std::filesystem::path SessionManager::GetSessionsRootDir() const {
+    return GetUserDataDir() / L"CustomerSessions";
+}
+
+CefRefPtr<CefRequestContext> SessionManager::CreateCustomerContext(
+    std::filesystem::path& out_session_dir) {
+    CEF_REQUIRE_UI_THREAD();
+    // A fresh, non-persistent request context for every customer.
+    // Never share the global profile or create a customer cache on disk.
+    out_session_dir.clear();
+    CefRequestContextSettings settings;
+    settings.persist_session_cookies = false;
+    return CefRequestContext::CreateContext(settings, nullptr);
+}
+
+void SessionManager::ClearAndScheduleDelete(CefRefPtr<CefRequestContext> context,
+                                            const std::filesystem::path& session_dir) {
+    CEF_REQUIRE_UI_THREAD();
+    if (context) {
+        CefRefPtr<CefCookieManager> cookie_manager = context->GetCookieManager(nullptr);
+        if (cookie_manager) cookie_manager->DeleteCookies("", "", nullptr);
+    }
+    // New sessions have no disk directory. Legacy directories are handled
+    // at startup, not while Chromium may still hold open files.
+    (void)session_dir;
+}
+
+void SessionManager::CleanupStaleSessions() {
+    const std::filesystem::path root = GetSessionsRootDir();
+    std::error_code ec;
+    if (std::filesystem::exists(root, ec)) {
+        for (const auto& entry : std::filesystem::directory_iterator(root, ec)) {
+            std::error_code entry_error;
+            if (entry.path().filename().wstring().rfind(L"customer_", 0) != 0 ||
+                !entry.is_directory(entry_error) || entry.is_symlink(entry_error) || entry_error)
+                continue;
+            std::filesystem::remove_all(entry.path(), entry_error);
+            if (entry_error) OutputDebugStringW(L"JavanBrowser: legacy session cleanup failed.\n");
+        }
+    }
+}
+
+
+===== FILE: src/profiles/session_manager.h =====
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include "include/cef_request_context.h"
+
+class SessionManager {
+public:
+    static SessionManager& Instance();
+
+    CefRefPtr<CefRequestContext> CreateCustomerContext(std::filesystem::path& out_session_dir);
+    void ClearAndScheduleDelete(CefRefPtr<CefRequestContext> context,
+                                const std::filesystem::path& session_dir);
+    void CleanupStaleSessions();
+    std::filesystem::path GetSessionsRootDir() const;
+
+private:
+    SessionManager() = default;
+};
+
+
+===== FILE: src/security/dpapi_crypto.cpp =====
+#include "security/dpapi_crypto.h"
+
+#include <windows.h>
+#include <wincrypt.h>
+#include <vector>
+
+namespace javan::security {
+
+std::optional<std::string> DpapiCrypto::EncryptToBase64(const std::string& plaintext) {
+    if (plaintext.empty()) {
+        return std::string{};
+    }
+
+    DATA_BLOB input_blob{};
+    input_blob.pbData = reinterpret_cast<BYTE*>(const_cast<char*>(plaintext.data()));
+    input_blob.cbData = static_cast<DWORD>(plaintext.size());
+
+    DATA_BLOB output_blob{};
+    if (!CryptProtectData(&input_blob, L"JavanBrowserCustomerData", nullptr, nullptr, nullptr,
+                          CRYPTPROTECT_UI_FORBIDDEN, &output_blob)) {
+        return std::nullopt;
+    }
+
+    DWORD base64_len = 0;
+    if (!CryptBinaryToStringA(output_blob.pbData, output_blob.cbData,
+                              CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, nullptr, &base64_len)) {
+        LocalFree(output_blob.pbData);
+        return std::nullopt;
+    }
+
+    std::string encoded(base64_len, '\0');
+    if (!CryptBinaryToStringA(output_blob.pbData, output_blob.cbData,
+                              CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, encoded.data(),
+                              &base64_len)) {
+        LocalFree(output_blob.pbData);
+        return std::nullopt;
+    }
+
+    LocalFree(output_blob.pbData);
+    if (!encoded.empty() && encoded.back() == '\0') {
+        encoded.pop_back();
+    }
+    return encoded;
+}
+
+std::optional<std::string> DpapiCrypto::DecryptFromBase64(const std::string& base64_cipher) {
+    if (base64_cipher.empty()) {
+        return std::string{};
+    }
+
+    DWORD binary_len = 0;
+    if (!CryptStringToBinaryA(base64_cipher.c_str(), static_cast<DWORD>(base64_cipher.size()),
+                              CRYPT_STRING_BASE64, nullptr, &binary_len, nullptr, nullptr)) {
+        return std::nullopt;
+    }
+
+    std::vector<BYTE> cipher_bytes(binary_len);
+    if (!CryptStringToBinaryA(base64_cipher.c_str(), static_cast<DWORD>(base64_cipher.size()),
+                              CRYPT_STRING_BASE64, cipher_bytes.data(), &binary_len, nullptr,
+                              nullptr)) {
+        return std::nullopt;
+    }
+
+    DATA_BLOB input_blob{};
+    input_blob.pbData = cipher_bytes.data();
+    input_blob.cbData = binary_len;
+
+    DATA_BLOB output_blob{};
+    if (!CryptUnprotectData(&input_blob, nullptr, nullptr, nullptr, nullptr,
+                            CRYPTPROTECT_UI_FORBIDDEN, &output_blob)) {
+        return std::nullopt;
+    }
+
+    std::string plaintext(reinterpret_cast<char*>(output_blob.pbData), output_blob.cbData);
+    SecureZeroMemory(output_blob.pbData, output_blob.cbData);
+    LocalFree(output_blob.pbData);
+    return plaintext;
+}
+
+}  // namespace javan::security
+
+
+===== FILE: src/security/dpapi_crypto.h =====
+#pragma once
+
+#include <optional>
+#include <string>
+
+namespace javan::security {
+
+class DpapiCrypto {
+public:
+    static std::optional<std::string> EncryptToBase64(const std::string& plaintext);
+    static std::optional<std::string> DecryptFromBase64(const std::string& base64_cipher);
+};
+
+}  // namespace javan::security
