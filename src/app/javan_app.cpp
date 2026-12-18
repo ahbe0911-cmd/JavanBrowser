@@ -220,6 +220,7 @@ public:
         toolbar_panel_->AddChildView(home_button_);
         toolbar_panel_->AddChildView(address_field_);
         toolbar_panel_->AddChildView(go_button_);
+        toolbar_panel_->AddChildView(CreateToolbarButton(6, "چاپ", "چاپ صفحه جاری"));
         toolbar_layout->SetFlexForView(address_field_, 1);
 
         workspace_panel_->AddChildView(browser_view_);
@@ -289,6 +290,7 @@ private:
             case 3: browser->Reload(); break;
             case 4: browser->GetMainFrame()->LoadURL(GetDashboardUrl()); break;
             case 5: Navigate(address_field_->GetText()); break;
+            case 6: browser->GetHost()->Print(); break;
             default: break;
         }
     }
