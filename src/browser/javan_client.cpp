@@ -88,7 +88,7 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
     if (source_process != PID_RENDERER || !browser || !frame ||
         !frame->IsMain() || !message) return false;
     if (!JavanApp::IsTrustedUiUrl(frame->GetURL().ToString())) return false;
-    if (g_session_restart_pending) return true;
+    if (session_closing_ || g_session_restart_pending) return true;
     if (message->GetName() == "javan_navigate_main") {
         CefRefPtr<CefListValue> arguments = message->GetArgumentList();
         if (!arguments || arguments->GetSize() < 1 || arguments->GetType(0) != VTYPE_STRING)
@@ -103,6 +103,7 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         return true;
     }
     if (message->GetName() == "javan_clear_customer_session") {
+        session_closing_ = true;
         g_session_restart_pending = true;
         JavanApp::OpenNewCustomerWindow();
         const auto closing_browsers = browser_list_;
