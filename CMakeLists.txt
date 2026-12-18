@@ -52,6 +52,9 @@ target_include_directories(JavanBrowser PRIVATE
 
 # اعمال تنظیمات استاندارد ویندوز و Runtime Library منطبق با CEF
 SET_EXECUTABLE_TARGET_PROPERTIES(JavanBrowser)
+if(MSVC)
+    target_compile_options(JavanBrowser PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/EHsc>)
+endif()
 add_dependencies(JavanBrowser libcef_dll_wrapper)
 
 target_link_libraries(JavanBrowser PRIVATE
