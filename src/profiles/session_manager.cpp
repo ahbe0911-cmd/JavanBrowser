@@ -6,20 +6,7 @@
 #include "include/cef_request_context_handler.h"
 #include "include/wrapper/cef_helpers.h"
 
-namespace {
-
-std::filesystem::path GetUserDataDir() {
-    PWSTR local_app_data = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr,
-                                       &local_app_data)) && local_app_data) {
-        std::filesystem::path result(local_app_data);
-        CoTaskMemFree(local_app_data);
-        return result / L"JavanBrowser" / L"UserData";
-    }
-    return std::filesystem::temp_directory_path() / L"JavanBrowser" / L"UserData";
-}
-
-}  // namespace
+#include "core/paths.h"
 
 SessionManager& SessionManager::Instance() {
     static SessionManager instance;
@@ -27,7 +14,7 @@ SessionManager& SessionManager::Instance() {
 }
 
 std::filesystem::path SessionManager::GetSessionsRootDir() const {
-    return GetUserDataDir() / L"CustomerSessions";
+    return javan::core::GetUserDataDir() / L"CustomerSessions";
 }
 
 CefRefPtr<CefRequestContext> SessionManager::CreateCustomerContext(
