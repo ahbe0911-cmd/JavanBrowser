@@ -87,6 +87,8 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
     CEF_REQUIRE_UI_THREAD();
     if (source_process != PID_RENDERER || !browser || !frame ||
         !frame->IsMain() || !message) return false;
+    if (!JavanApp::IsTrustedUiUrl(frame->GetURL().ToString())) return false;
+    if (g_session_restart_pending) return true;
     if (message->GetName() == "javan_navigate_main") {
         CefRefPtr<CefListValue> arguments = message->GetArgumentList();
         if (!arguments || arguments->GetSize() < 1 || arguments->GetType(0) != VTYPE_STRING)
@@ -101,12 +103,10 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         return true;
     }
     if (message->GetName() == "javan_clear_customer_session") {
-        CefRefPtr<CefRequestContext> old_context = browser->GetHost()->GetRequestContext();
-        const std::filesystem::path old_dir = session_dir_;
         g_session_restart_pending = true;
         JavanApp::OpenNewCustomerWindow();
-        SessionManager::Instance().ClearAndScheduleDelete(old_context, old_dir);
-        for (const auto& open_browser : browser_list_) {
+        const auto closing_browsers = browser_list_;
+        for (const auto& open_browser : closing_browsers) {
             if (open_browser) open_browser->GetHost()->CloseBrowser(true);
         }
         return true;
