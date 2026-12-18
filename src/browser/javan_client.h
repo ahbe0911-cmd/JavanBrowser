@@ -5,8 +5,9 @@
 #include <memory>
 class TabManager;
 #include <windows.h>
-#include <shlobj.h>
+#include "browser/download_manager.h"
 #include "include/cef_client.h"
+#include "include/cef_request_handler.h"
 #include "include/cef_display_handler.h"
 #include "include/cef_download_handler.h"
 #include "include/cef_life_span_handler.h"
@@ -16,6 +17,7 @@ class TabManager;
 class JavanClient : public CefClient,
                     public CefLifeSpanHandler,
                     public CefDisplayHandler,
+                    public CefRequestHandler,
                     public CefDownloadHandler {
 public:
     explicit JavanClient(std::filesystem::path session_dir, CefRefPtr<CefRequestContext> customer_context);
@@ -23,6 +25,9 @@ public:
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
 
+    CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefRequest> request, bool, bool) override;
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
 
     bool OnBeforeDownload(CefRefPtr<CefBrowser> browser,
@@ -32,7 +37,7 @@ public:
         // Let the user explicitly select a destination; never silently save
         // customer downloads into a temporary session directory.
         if (!callback) return false;
-        if (download_item && TryExternalDownload(download_item->GetURL().ToWString())) {
+        if (download_item && javan::downloads::TryExternalDownload(download_item->GetURL().ToWString())) {
             // Returning true without continuing cancels the internal transfer.
             return true;
         }
@@ -65,34 +70,6 @@ public:
                           CefRefPtr<CefWindow> window);
 
 private:
-    static bool TryExternalDownload(const std::wstring& url) {
-        if (url.rfind(L"https://", 0) != 0 ||
-            url.find_first_of(L"\"\\\r\n\t?#@ ") != std::wstring::npos)
-            return false;
-        PWSTR folder = nullptr;
-        if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFilesX86, 0, nullptr, &folder)) || !folder)
-            return false;
-        const auto exe = std::filesystem::path(folder) / L"Internet Download Manager" / L"IDMan.exe";
-        CoTaskMemFree(folder);
-        std::error_code ec;
-        if (!std::filesystem::is_regular_file(exe, ec)) return false;
-        const std::wstring prompt = L"Send this public download URL to IDM?\n\n" + url +
-            L"\n\nChoose No to use Javan Browser.";
-        if (MessageBoxW(nullptr, prompt.c_str(), L"Javan Browser - Download",
-                        MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
-            return false;
-        std::wstring command = L"\"" + exe.wstring() + L"\" /d \"" + url + L"\"";
-        STARTUPINFOW startup{};
-        startup.cb = sizeof(startup);
-        PROCESS_INFORMATION process{};
-        if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE,
-                            0, nullptr, nullptr, &startup, &process))
-            return false;
-        CloseHandle(process.hThread);
-        CloseHandle(process.hProcess);
-        return true;
-    }
-
     CefRefPtr<CefRequestContext> customer_context_;
     std::weak_ptr<TabManager> tabs_;
     bool session_closing_ = false;

@@ -16,6 +16,7 @@ DbManager::~DbManager() {
 }
 
 bool DbManager::Initialize(const std::filesystem::path& db_path) {
+    std::lock_guard lock(db_mutex_);
     if (db_) {
         return true;
     }
@@ -25,7 +26,8 @@ bool DbManager::Initialize(const std::filesystem::path& db_path) {
     std::string utf8_path(reinterpret_cast<const char*>(u8_path.data()), u8_path.size());
 
     if (sqlite3_open(utf8_path.c_str(), &db_) != SQLITE_OK) {
-        Close();
+        sqlite3_close(db_);
+        db_ = nullptr;
         return false;
     }
 
@@ -34,12 +36,41 @@ bool DbManager::Initialize(const std::filesystem::path& db_path) {
 }
 
 void DbManager::Close() {
+    std::lock_guard lock(db_mutex_);
     if (db_) {
         sqlite3_close(db_);
         db_ = nullptr;
     }
 }
 
+std::string DbManager::Setting(const std::string& key) {
+    std::lock_guard lock(db_mutex_);
+    sqlite3_stmt* stmt = nullptr;
+    if (!db_ || sqlite3_prepare_v2(db_, "SELECT value FROM settings WHERE key=?",
+                                   -1, &stmt, nullptr) != SQLITE_OK) return {};
+    sqlite3_bind_text(stmt, 1, key.c_str(), -1, SQLITE_TRANSIENT);
+    std::string result;
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        const auto* value = sqlite3_column_text(stmt, 0);
+        if (value) result = reinterpret_cast<const char*>(value);
+    }
+    sqlite3_finalize(stmt);
+    return result;
+}
+
+bool DbManager::SetSetting(const std::string& key, const std::string& value) {
+    std::lock_guard lock(db_mutex_);
+    sqlite3_stmt* stmt = nullptr;
+    if (!db_ || sqlite3_prepare_v2(db_, "INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)",
+                                   -1, &stmt, nullptr) != SQLITE_OK) return false;
+    sqlite3_bind_text(stmt, 1, key.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, value.c_str(), -1, SQLITE_TRANSIENT);
+    const bool ok = sqlite3_step(stmt) == SQLITE_DONE;
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
+// Initialize holds db_mutex_ while installing the schema.
 bool DbManager::ExecuteSchema() {
     const char* schema_sql = R"SQL(
         CREATE TABLE IF NOT EXISTS settings (
@@ -85,6 +116,7 @@ bool DbManager::ExecuteSchema() {
 }
 
 bool DbManager::SaveCustomerProfile(const CustomerProfile& profile) {
+    std::lock_guard lock(db_mutex_);
     if (!db_) return false;
 
     auto nc_enc = DpapiCrypto::EncryptToBase64(profile.national_code);
@@ -122,6 +154,7 @@ bool DbManager::SaveCustomerProfile(const CustomerProfile& profile) {
 }
 
 std::vector<CustomerProfile> DbManager::ListCustomerProfiles() {
+    std::lock_guard lock(db_mutex_);
     std::vector<CustomerProfile> results;
     if (!db_) return results;
 
@@ -168,6 +201,7 @@ std::optional<CustomerProfile> DbManager::GetCustomerProfile(int id) {
 }
 
 bool DbManager::DeleteCustomerProfile(int id) {
+    std::lock_guard lock(db_mutex_);
     if (!db_) return false;
     sqlite3_stmt* stmt = nullptr;
     if (sqlite3_prepare_v2(db_, "DELETE FROM autofill_profiles WHERE id = ?;", -1, &stmt, nullptr) !=

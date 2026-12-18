@@ -1,6 +1,7 @@
 #include "browser/tab_manager.h"
 #include "browser/javan_client.h"
 #include "app/javan_app.h"
+#include "database/db_manager.h"
 #include "profiles/session_manager.h"
 
 #include "include/cef_app.h"
@@ -83,6 +84,16 @@ void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     if (g_live_browser_count == 0 && !g_session_restart_pending) CefQuitMessageLoop();
 }
 
+bool JavanClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                 CefRefPtr<CefRequest> request, bool, bool) {
+    CEF_REQUIRE_UI_THREAD();
+    // External links must never navigate the persistent operator profile.
+    if (!browser->GetHost()->GetRequestContext()->IsSame(CefRequestContext::GetGlobalContext()))
+        return false;
+    const auto url = request->GetURL().ToString();
+    return !frame->IsMain() || !JavanApp::IsTrustedUiUrl(url) || !url.ends_with("?view=sidebar");
+}
+
 bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                            CefRefPtr<CefFrame> frame,
                                            CefProcessId source_process,
@@ -92,6 +103,19 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         !frame->IsMain() || !message) return false;
     if (!JavanApp::IsTrustedUiUrl(frame->GetURL().ToString())) return false;
     if (session_closing_ || g_session_restart_pending) return true;
+    if (message->GetName() == "javan_idm") {
+        if (!browser->GetHost()->GetRequestContext()->IsSame(CefRequestContext::GetGlobalContext()) ||
+            !frame->GetURL().ToString().ends_with("?view=sidebar")) return true;
+        auto& db = javan::db::DbManager::Instance();
+        auto args = message->GetArgumentList();
+        constexpr auto key = "use_idm_when_available";
+        const bool ok = !args->GetSize() || (args->GetSize() == 1 && args->GetType(0) == VTYPE_BOOL &&
+                        db.SetSetting(key, args->GetBool(0) ? "1" : "0"));
+        const std::string script = std::string("window.onIdmSetting?.(") +
+            (db.Setting(key) == "1" ? "true," : "false,") + (ok ? "true)" : "false)");
+        frame->ExecuteJavaScript(script, frame->GetURL(), 0);
+        return true;
+    }
     if (message->GetName() == "javan_navigate_main") {
         CefRefPtr<CefListValue> arguments = message->GetArgumentList();
         if (!arguments || arguments->GetSize() < 1 || arguments->GetType(0) != VTYPE_STRING)

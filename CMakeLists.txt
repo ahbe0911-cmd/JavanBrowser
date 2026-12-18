@@ -29,6 +29,8 @@ set(JAVAN_SOURCES
     src/app/main.cpp
     src/app/javan_app.h
     src/app/javan_app.cpp
+    src/browser/download_manager.h
+    src/browser/download_manager.cpp
     src/browser/tab_manager.h
     src/browser/tab_manager.cpp
     src/browser/javan_client.h
@@ -63,6 +65,9 @@ target_link_libraries(JavanBrowser PRIVATE
     libcef_lib
     libcef_dll_wrapper
     dbghelp
+    advapi32
+    shell32
+    ole32
     crypt32
     gdi32
     ${CEF_STANDARD_LIBS}

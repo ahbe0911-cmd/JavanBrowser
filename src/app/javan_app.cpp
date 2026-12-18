@@ -2,6 +2,7 @@
 #include "app/javan_app.h"
 #include "browser/javan_client.h"
 #include "profiles/session_manager.h"
+#include "core/paths.h"
 
 #include <windows.h>
 #include <algorithm>
@@ -42,10 +43,7 @@ std::string EncodeFilePath(const std::string& input) {
 }
 
 std::string GetLocalUiUrl(const std::filesystem::path& relative_path) {
-    wchar_t buffer[MAX_PATH] = {0};
-    GetModuleFileNameW(nullptr, buffer, MAX_PATH);
-    const std::filesystem::path local_path =
-        std::filesystem::path(buffer).parent_path() / L"ui" / relative_path;
+    const auto local_path = javan::core::GetExecutableDir() / L"ui" / relative_path;
     const auto utf8_path = local_path.u8string();
     const std::string path(reinterpret_cast<const char*>(utf8_path.data()), utf8_path.size());
     std::string normalized = path;
@@ -83,6 +81,16 @@ public:
     bool Execute(const CefString& name, CefRefPtr<CefV8Value> object,
                  const CefV8ValueList& arguments, CefRefPtr<CefV8Value>& retval,
                  CefString& exception) override {
+        if (name == "idmSetting" && browser_) {
+            auto msg = CefProcessMessage::Create("javan_idm");
+            if (!arguments.empty()) {
+                if (!arguments[0]->IsBool()) return false;
+                msg->GetArgumentList()->SetBool(0, arguments[0]->GetBoolValue());
+            }
+            browser_->GetMainFrame()->SendProcessMessage(PID_BROWSER, msg);
+            retval = CefV8Value::CreateBool(true);
+            return true;
+        }
         if (name == "clearCustomerSession" && browser_) {
             CefRefPtr<CefProcessMessage> message =
                 CefProcessMessage::Create("javan_clear_customer_session");
@@ -416,5 +424,9 @@ void JavanApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
         CefV8Value::CreateFunction("navigateMain", handler);
     bridge->SetValue("clearCustomerSession", clear_fn, V8_PROPERTY_ATTRIBUTE_READONLY);
     bridge->SetValue("navigateMain", navigate_fn, V8_PROPERTY_ATTRIBUTE_READONLY);
+    if (url == GetSidebarUrl()) {
+        bridge->SetValue("idmSetting", CefV8Value::CreateFunction("idmSetting", handler),
+                         V8_PROPERTY_ATTRIBUTE_READONLY);
+    }
     global->SetValue("javanBridge", bridge, V8_PROPERTY_ATTRIBUTE_READONLY);
 }

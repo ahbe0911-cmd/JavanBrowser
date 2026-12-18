@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,8 @@ public:
 
     bool Initialize(const std::filesystem::path& db_path);
     void Close();
+    std::string Setting(const std::string& key);
+    bool SetSetting(const std::string& key, const std::string& value);
 
     bool SaveCustomerProfile(const CustomerProfile& profile);
     std::vector<CustomerProfile> ListCustomerProfiles();
@@ -38,6 +41,7 @@ private:
 
     bool ExecuteSchema();
 
+    std::mutex db_mutex_;
     sqlite3* db_ = nullptr;
 };
 
