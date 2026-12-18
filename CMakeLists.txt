@@ -37,7 +37,7 @@ set(JAVAN_SOURCES
     third_party/sqlite/sqlite3.c
 )
 
-if(NOT USE_SANDBOX OR NOT EXISTS "${CEF_BINARY_DIR}/bootstrap.exe")
+if(NOT USE_SANDBOX OR NOT EXISTS "${CEF_BINARY_DIR_RELEASE}/bootstrap.exe")
     message(FATAL_ERROR "CEF Windows sandbox bootstrap is required")
 endif()
 add_library(JavanBrowser SHARED ${JAVAN_SOURCES})
