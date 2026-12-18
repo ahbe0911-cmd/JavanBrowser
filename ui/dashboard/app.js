@@ -131,6 +131,17 @@ $("clearSessionBtn").onclick=()=>{
  else toast("ارتباط با مرورگر برقرار نیست.");
 };
 initCategorySelect();render();
+const messengerBar=document.createElement("section");
+messengerBar.setAttribute("aria-label","پیام‌رسان‌های ایرانی");
+messengerBar.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 0";
+for(const [name,url,color] of [["روبیکا","https://web.rubika.ir/","#497de8"],["ایتا","https://web.eitaa.com/","#c76b16"],["شاد","https://web.shad.ir/","#16856e"]]){
+ const button=document.createElement("button");
+ button.type="button";button.textContent=name;button.title=url;
+ button.style.cssText="border:0;border-radius:9px;padding:10px 4px;color:white;font:inherit;cursor:pointer;background:"+color;
+ button.onclick=()=>{if(window.javanBridge&&typeof window.javanBridge.navigateMain==="function")window.javanBridge.navigateMain(url);else toast("ارتباط با مرورگر برقرار نیست.")};
+ messengerBar.appendChild(button);
+}
+$("siteSearch").closest(".sidebar-tools").prepend(messengerBar);
 
 }else{
   document.body.dataset.mode="home";
