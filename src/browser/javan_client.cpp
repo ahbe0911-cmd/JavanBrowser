@@ -85,6 +85,8 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                            CefProcessId source_process,
                                            CefRefPtr<CefProcessMessage> message) {
     CEF_REQUIRE_UI_THREAD();
+    if (source_process != PID_RENDERER || !browser || !frame ||
+        !frame->IsMain() || !message) return false;
     if (message->GetName() == "javan_navigate_main") {
         CefRefPtr<CefListValue> arguments = message->GetArgumentList();
         if (!arguments || arguments->GetSize() < 1 || arguments->GetType(0) != VTYPE_STRING)
