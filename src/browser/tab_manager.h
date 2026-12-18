@@ -8,13 +8,14 @@
 #include "browser/javan_client.h"
 
 // Owned by one window. All operations run on the CEF UI thread.
-class TabManager {
+class TabManager : public std::enable_shared_from_this<TabManager> {
 public:
     TabManager(CefRefPtr<CefPanel> workspace, CefRefPtr<CefPanel> bar,
                CefRefPtr<CefButtonDelegate> buttons, CefRefPtr<JavanClient> client);
     void Add(CefRefPtr<CefBrowserView> view);
     void Select(int id);
     void CloseActive();
+    bool CloseSingleTab(int browser_id);
     void Closed(int browser_id);
     void Title(int browser_id, const CefString& title);
     bool CanClose();
@@ -30,4 +31,5 @@ private:
     CefRefPtr<JavanClient> client_;
     std::vector<Tab> tabs_;
     int active_ = -1;
+    bool closing_window_ = false;
 };

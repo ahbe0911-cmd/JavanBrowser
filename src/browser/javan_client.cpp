@@ -155,6 +155,13 @@ void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     ++g_live_browser_count;
 }
 
+bool JavanClient::DoClose(CefRefPtr<CefBrowser> browser) {
+    CEF_REQUIRE_UI_THREAD();
+    if (session_closing_) return false;
+    auto tabs = tabs_.lock();
+    return tabs && tabs->CloseSingleTab(browser->GetIdentifier());
+}
+
 void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
     if (main_browser_ && main_browser_->IsSame(browser)) main_browser_ = nullptr;
