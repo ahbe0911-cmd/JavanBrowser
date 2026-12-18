@@ -44,7 +44,7 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
-Name: "{group}Check for updates"; Filename: "https://github.com/ahbe0911-cmd/JavanBrowser/releases/latest"
+Name: "{group}\Check for updates"; Filename: "https://github.com/ahbe0911-cmd/JavanBrowser/releases/latest"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
