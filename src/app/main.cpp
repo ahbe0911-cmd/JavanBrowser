@@ -5,6 +5,9 @@
 #include "app/javan_app.h"
 #include "database/db_manager.h"
 #include "include/cef_app.h"
+#ifdef JAVAN_USE_SANDBOX
+#include "include/cef_sandbox_win.h"
+#endif
 
 #include "core/paths.h"
 #include "core/crash_handler.h"
@@ -19,7 +22,12 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     // Dispatch Chromium subprocesses before browser-only filesystem and font work.
     CefMainArgs main_args(hInstance);
     CefRefPtr<JavanApp> app(new JavanApp());
-    const int exit_code = CefExecuteProcess(main_args, app.get(), nullptr);
+    void* sandbox_info = nullptr;
+#ifdef JAVAN_USE_SANDBOX
+    CefScopedSandboxInfo scoped_sandbox;
+    sandbox_info = scoped_sandbox.sandbox_info();
+#endif
+    const int exit_code = CefExecuteProcess(main_args, app.get(), sandbox_info);
     if (exit_code >= 0) return exit_code;
 
     try {
@@ -34,7 +42,8 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         AddFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr) > 0;
 
     CefSettings settings;
-    settings.no_sandbox = true;
+    settings.no_sandbox = sandbox_info == nullptr;
+    if (settings.no_sandbox) OutputDebugStringW(L"JavanBrowser: sandbox disabled by build configuration.\n");
     settings.multi_threaded_message_loop = false;
     settings.persist_session_cookies = true;
 
@@ -48,7 +57,7 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     CefString(&settings.log_file).FromWString(log_path.wstring());
     settings.log_severity = LOGSEVERITY_WARNING;
 
-    if (!CefInitialize(main_args, settings, app.get(), nullptr)) {
+    if (!CefInitialize(main_args, settings, app.get(), sandbox_info)) {
         if (native_font_loaded) RemoveFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr);
         return 1;
     }
