@@ -2,7 +2,6 @@
 
 #include <windows.h>
 #include <shlobj.h>
-#include <chrono>
 #include "include/cef_cookie.h"
 #include "include/cef_request_context_handler.h"
 #include "include/wrapper/cef_helpers.h"
@@ -34,12 +33,10 @@ std::filesystem::path SessionManager::GetSessionsRootDir() const {
 CefRefPtr<CefRequestContext> SessionManager::CreateCustomerContext(
     std::filesystem::path& out_session_dir) {
     CEF_REQUIRE_UI_THREAD();
-    const auto timestamp = std::chrono::system_clock::now().time_since_epoch().count();
-    out_session_dir = GetSessionsRootDir() / (L"customer_" + std::to_wstring(timestamp));
-    std::filesystem::create_directories(out_session_dir);
-
+    // A fresh, non-persistent request context for every customer.
+    // Never share the global profile or create a customer cache on disk.
+    out_session_dir.clear();
     CefRequestContextSettings settings;
-    CefString(&settings.cache_path).FromWString(out_session_dir.wstring());
     settings.persist_session_cookies = false;
     return CefRequestContext::CreateContext(settings, nullptr);
 }
@@ -51,10 +48,9 @@ void SessionManager::ClearAndScheduleDelete(CefRefPtr<CefRequestContext> context
         CefRefPtr<CefCookieManager> cookie_manager = context->GetCookieManager(nullptr);
         if (cookie_manager) cookie_manager->DeleteCookies("", "", nullptr);
     }
-    if (!session_dir.empty()) {
-        std::error_code ec;
-        std::filesystem::remove_all(session_dir, ec);
-    }
+    // New sessions have no disk directory. Legacy directories are handled
+    // at startup, not while Chromium may still hold open files.
+    (void)session_dir;
 }
 
 void SessionManager::CleanupStaleSessions() {
@@ -62,7 +58,12 @@ void SessionManager::CleanupStaleSessions() {
     std::error_code ec;
     if (std::filesystem::exists(root, ec)) {
         for (const auto& entry : std::filesystem::directory_iterator(root, ec)) {
-            std::filesystem::remove_all(entry.path(), ec);
+            std::error_code entry_error;
+            if (entry.path().filename().wstring().rfind(L"customer_", 0) != 0 ||
+                !entry.is_directory(entry_error) || entry.is_symlink(entry_error) || entry_error)
+                continue;
+            std::filesystem::remove_all(entry.path(), entry_error);
+            if (entry_error) OutputDebugStringW(L"JavanBrowser: legacy session cleanup failed.\n");
         }
     }
 }
