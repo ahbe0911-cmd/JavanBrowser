@@ -1,4 +1,4 @@
-name: Build & Release Javan Browser v1.2.0 (Windows x64)
+name: Build & Release Javan Browser v2.0.0 (Windows x64)
 
 on:
   push:
@@ -13,6 +13,10 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  CEF_VERSION: "156.0.35+gee5e2fa+chromium-156.0.8078.149"
+  JAVAN_PUBLIC_KEY: ${{ vars.JAVAN_PUBLIC_KEY }}
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -23,22 +27,27 @@ jobs:
       - name: Check dashboard JavaScript
         run: node --check ui/dashboard/app.js
 
-      - name: Download Latest Stable CEF (Windows x64)
+      - name: Download pinned stable CEF (Windows x64)
         shell: pwsh
         run: |
           $index = Invoke-RestMethod -Uri "https://cef-builds.spotifycdn.com/index.json"
-          $latest = $index.windows64.versions | Where-Object { $_.channel -eq "stable" } | Select-Object -First 1
+          $latest = $index.windows64.versions | Where-Object { $_.channel -eq "stable" -and $_.cef_version -eq $env:CEF_VERSION } | Select-Object -First 1
           $standardFile = $latest.files | Where-Object { $_.type -eq "standard" } | Select-Object -First 1
           if (-not $standardFile) { throw "Stable CEF Windows x64 package was not found." }
           $downloadUrl = "https://cef-builds.spotifycdn.com/$($standardFile.name)"
           Write-Host "Downloading CEF: $downloadUrl"
-          Invoke-WebRequest -Uri $downloadUrl -OutFile "cef.tar.bz2"
-          7z x cef.tar.bz2 -y
+          Invoke-WebRequest -Uri $downloadUrl -OutFile "cef.tar.xz"
+          if (!$standardFile.sha1 -or (Get-FileHash cef.tar.xz -Algorithm SHA1).Hash -ne $standardFile.sha1) {
+            throw "CEF archive checksum mismatch"
+          }
+          7z x cef.tar.xz -y
+          if ($LASTEXITCODE) { throw "CEF archive failed to decompress" }
           7z x cef.tar -y
+          if ($LASTEXITCODE) { throw "CEF tar failed to extract" }
           $extractedDir = Get-ChildItem -Directory -Filter "cef_binary_*" | Select-Object -First 1
           if (-not $extractedDir) { throw "CEF extraction failed." }
           Rename-Item -Path $extractedDir.FullName -NewName "cef"
-          Remove-Item cef.tar.bz2, cef.tar
+          Remove-Item cef.tar.xz, cef.tar
 
       - name: Download and bundle Vazirmatn font
         shell: pwsh
@@ -51,11 +60,10 @@ jobs:
           $fontFiles = Get-ChildItem -Path $extract -Recurse -File
           $webFont = $fontFiles | Where-Object { $_.Name -eq "Vazirmatn[wght].woff2" } | Select-Object -First 1
           $regularFont = $fontFiles | Where-Object { $_.Name -eq "Vazirmatn-Regular.ttf" } | Select-Object -First 1
-          $license = $fontFiles | Where-Object { $_.Name -eq "OFL.txt" } | Select-Object -First 1
           if (-not $webFont) { throw "Vazirmatn variable WOFF2 font was not found in the official archive." }
           Copy-Item -LiteralPath $webFont.FullName -Destination "ui/assets/fonts/Vazirmatn.woff2" -Force
           if ($regularFont) { Copy-Item -LiteralPath $regularFont.FullName -Destination "ui/assets/fonts/Vazirmatn-Regular.ttf" -Force }
-          if ($license) { Copy-Item -LiteralPath $license.FullName -Destination "ui/assets/fonts/OFL.txt" -Force }
+          Copy-Item installer/Vazirmatn-OFL.txt ui/assets/fonts/OFL.txt -Force
           Remove-Item $archive -Force
           Remove-Item $extract -Recurse -Force
 
@@ -95,13 +103,19 @@ jobs:
           Copy-Item -Path "build/*.dat" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/locales" -Destination "dist/JavanBrowser/locales" -Recurse
           Copy-Item -Path "build/ui" -Destination "dist/JavanBrowser/ui" -Recurse
-          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.2.0-Windows-x64.zip" -Force
+          foreach ($notice in @("LICENSE", "THIRD_PARTY_NOTICES.txt", "CEF-LICENSE.txt", "CHROMIUM-LICENSE.txt")) {
+            Copy-Item "build/$notice" "dist/JavanBrowser/"
+          }
+          Copy-Item "dist/JavanBrowser" "dist/JavanBrowser-Portable" -Recurse
+          Set-Content "dist/JavanBrowser-Portable/portable.flag" -Value "2" -Encoding ascii
+          Compress-Archive -Path "dist/JavanBrowser-Portable/*" -DestinationPath "release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip" -Force
 
       - name: Validate staged browser distribution
         shell: pwsh
         run: |
           $root = "dist/JavanBrowser"
-          $required = @("JavanBrowser.exe", "libcef.dll", "icudtl.dat", "ui/dashboard/index.html", "ui/dashboard/app.js", "ui/dashboard/styles.css", "ui/assets/fonts/Vazirmatn.woff2")
+          if (Test-Path "$root/portable.flag") { throw "Installer contains portable flag" }
+          $required = @("JavanBrowser.exe", "JavanBrowser.dll", "ui/assets/fonts/OFL.txt", "LICENSE", "THIRD_PARTY_NOTICES.txt", "CEF-LICENSE.txt", "CHROMIUM-LICENSE.txt", "libcef.dll", "icudtl.dat", "ui/dashboard/index.html", "ui/dashboard/app.js", "ui/dashboard/styles.css", "ui/assets/fonts/Vazirmatn.woff2")
           foreach ($file in $required) {
             $path = Join-Path $root $file
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing distribution file: $file" }
@@ -122,16 +136,58 @@ jobs:
       - name: Verify release files
         shell: pwsh
         run: |
-          if (-not (Test-Path "release/JavanBrowser-v1.2.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
-          if (-not (Test-Path "release/JavanBrowser-Setup-v1.2.0.exe")) { throw "Installer EXE missing." }
+          if (-not (Test-Path "release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
+          if (-not (Test-Path "release/JavanBrowser-Setup-v2.0.0.exe")) { throw "Installer EXE missing." }
+
+          $setup = Get-Item "release/JavanBrowser-Setup-v2.0.0.exe"
+          if ($setup.Length -lt 1MB) { throw "Installer unexpectedly small" }
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip").Path)
+          try {
+            $entries = @{}
+            foreach ($entry in $zip.Entries) { $entries[$entry.FullName.Replace([char]92,[char]47)] = $entry.Length }
+            foreach ($file in Get-ChildItem dist/JavanBrowser-Portable -File -Recurse) {
+              $name = [IO.Path]::GetRelativePath((Resolve-Path dist/JavanBrowser-Portable).Path,$file.FullName).Replace([char]92,[char]47)
+              if (!$entries.ContainsKey($name) -or $entries[$name] -ne $file.Length) { throw "ZIP mismatch: $name" }
+            }
+            if (!$entries["portable.flag"]) { throw "No portable flag" }
+          } finally { $zip.Dispose() }
+          Get-FileHash release/* -Algorithm SHA256
+
+      - name: Smoke test extracted portable browser and data path
+        shell: pwsh
+        run: |
+          $smoke = Join-Path $env:RUNNER_TEMP "JavanPortable"
+          Expand-Archive "release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip" -DestinationPath $smoke
+          $app = Start-Process "$smoke/JavanBrowser.exe" -WorkingDirectory $smoke -PassThru
+          try {
+            for ($n = 0; $n -lt 60; $n++) {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              if ($app.HasExited) { throw "Portable browser exited with code $($app.ExitCode)" }
+              if ($app.MainWindowHandle -ne 0 -and (Test-Path "$smoke/Data/javan_browser.db")) { break }
+            }
+            if ($app.MainWindowHandle -eq 0 -or !(Test-Path "$smoke/Data/javan_browser.db")) {
+              throw "Browser window or portable database missing"
+            }
+            Start-Sleep -Seconds 3
+            $app.Refresh()
+            if ($app.HasExited -or !$app.Responding) { throw "Portable browser did not stay responsive" }
+            Write-Host "Portable window responsive; database created under Data"
+          } finally {
+            if (!$app.HasExited) {
+              $null = $app.CloseMainWindow()
+              if (!$app.WaitForExit(10000)) { $app.Kill($true) }
+            }
+            if (Test-Path "$smoke/Data/javan_debug.log") { Get-Content "$smoke/Data/javan_debug.log" -Tail 15 }
+          }
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: JavanBrowser-v1.2.0-Windows-x64
+          name: JavanBrowser-v2.0.0-Windows-x64
           path: |
-            release/JavanBrowser-v1.2.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.2.0.exe
+            release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v2.0.0.exe
           if-no-files-found: error
           retention-days: 90
 
@@ -140,9 +196,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: Javan Browser v1.2.0
+          name: Javan Browser v2.0.0
           files: |
-            release/JavanBrowser-v1.2.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.2.0.exe
+            release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v2.0.0.exe
           generate_release_notes: true
           fail_on_unmatched_files: true

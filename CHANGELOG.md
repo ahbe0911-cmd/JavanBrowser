@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0 Commercial Edition
+
+- Keep operator storage separate from temporary customer tabs and popup views.
+- Add native print, PDF export, optional IDM transfer and portable data paths.
+- Add customer profiles, consent-based HTTPS autofill, service prices, daily IRR reports and database backups.
+- Display hardware-bound signed license state, including trial and seven days of grace.
+- Use the CEF sandbox bootstrap on Windows, ship license texts and verify separate installer and portable packages.
+- Publish public releases only from version tags.
+
 ## 1.2.0
 - Maximize the browser window on startup.
 - Keep a persistent right-side services panel while websites load in the main content view.

@@ -118,6 +118,13 @@
           </details>
         </section>
         <section id="settings" hidden>
+          <h3>وضعیت مجوز</h3>
+          <p id="licenseInfo"></p>
+          <input readonly id="hardware" dir="ltr" aria-label="شناسه دستگاه">
+          <form id="licenseForm">
+            <input id="licenseToken" dir="ltr" required maxlength="4096" placeholder="کلید فعال‌سازی">
+            <button>فعال‌سازی آفلاین</button>
+          </form>
           <h3>دانلود و پشتیبان‌گیری</h3>
           <label><input type="checkbox" id="useIdm" disabled> ارسال دانلودها به IDM</label>
           <p>با فعال‌سازی، نشانی کامل دانلود شامل پارامترهای خصوصی به IDM منتقل می‌شود.</p>
@@ -132,6 +139,7 @@
         <button id="restoreBtn" title="بازیابی پشتیبان">⇧</button>
         <button id="clearSessionBtn" title="پایان نشست مشتری">⏻</button>
         <input id="restoreFile" type="file" accept=".json,application/json" hidden>
+        <small id="licenseBadge"></small>
         <span>نسخه <bdi class="appVersion"></bdi></span>
       </div>
     </footer>

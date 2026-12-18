@@ -5,28 +5,19 @@
 #include "app/javan_app.h"
 #include "database/db_manager.h"
 #include "include/cef_app.h"
-#ifdef JAVAN_USE_SANDBOX
+#if defined(CEF_USE_BOOTSTRAP) || defined(JAVAN_USE_SANDBOX)
 #include "include/cef_sandbox_win.h"
+#include "include/cef_version_info.h"
 #endif
 
 #include "core/paths.h"
 #include "core/crash_handler.h"
 #include <exception>
 
-int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
-                      LPTSTR lpCmdLine, int nCmdShow) {
-    UNREFERENCED_PARAMETER(hPrevInstance);
-    UNREFERENCED_PARAMETER(lpCmdLine);
-    UNREFERENCED_PARAMETER(nCmdShow);
-
+static int RunJavan(HINSTANCE hInstance, void* sandbox_info) {
     // Dispatch Chromium subprocesses before browser-only filesystem and font work.
     CefMainArgs main_args(hInstance);
     CefRefPtr<JavanApp> app(new JavanApp());
-    void* sandbox_info = nullptr;
-#ifdef JAVAN_USE_SANDBOX
-    CefScopedSandboxInfo scoped_sandbox;
-    sandbox_info = scoped_sandbox.sandbox_info();
-#endif
     const int exit_code = CefExecuteProcess(main_args, app.get(), sandbox_info);
     if (exit_code >= 0) return exit_code;
 
@@ -79,3 +70,21 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         return 1;
     }
 }
+
+#if defined(CEF_USE_BOOTSTRAP)
+CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandbox_info,
+                                    cef_version_info_t*) {
+    if (!sandbox_info) return 1;
+    return RunJavan(instance, sandbox_info);
+}
+#else
+int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
+#ifdef JAVAN_USE_SANDBOX
+    CefScopedSandboxInfo scoped;
+    if (!scoped.sandbox_info()) return 1;
+    return RunJavan(instance, scoped.sandbox_info());
+#else
+    return RunJavan(instance, nullptr);
+#endif
+}
+#endif

@@ -107,3 +107,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 #operator :is(h3,p,.row,summary){margin:10px 0}
 #operator nav button{flex:1}
 #operator #deleteCustomer{color:#ffb6b6}
+
+#operator [hidden]{display:none!important}
+#hardware{width:100%;direction:ltr}
+#licenseBadge{color:#8ce4d8}

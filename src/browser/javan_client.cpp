@@ -1,3 +1,4 @@
+#include "licensing/license_manager.h"
 #include "autofill/autofill_engine.h"
 #include "core/paths.h"
 #include "include/cef_parser.h"
@@ -76,6 +77,16 @@ Dict OperatorCommand(const std::string& command, Dict input, CefRefPtr<CefBrowse
             result->SetString("count", std::to_string(report->count));
             ok = result->SetString("total", std::to_string(report->total));
         }
+    } else if (command == "getLicenseStatus") {
+        const auto license = javan::licensing::GetLicenseStatus();
+        result->SetString("state", license.state);
+        result->SetString("hardware", license.hardware);
+        result->SetString("cafe", license.cafe);
+        result->SetString("expiry", license.expiry);
+        result->SetBool("configured", license.configured);
+        ok = true;
+    } else if (command == "activateLicense") {
+        ok = javan::licensing::ActivateLicense(str("token"));
     } else if (command == "backupDatabase") {
         const auto folder = javan::core::GetUserDataDir() / L"Backups";
         std::error_code ec;

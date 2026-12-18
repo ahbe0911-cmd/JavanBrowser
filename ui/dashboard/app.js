@@ -57,13 +57,31 @@ if (bridge?.operatorRequest) {
     if (!confirm("اطلاعات مشتری در فرم‌های این سایت وارد شود؟\n" + new URL(url).origin)) return false;
     return request("autofillCustomer",{id,url});
   };
+  bridge.getLicenseStatus = () => request("getLicenseStatus");
+  bridge.activateLicense = token => request("activateLicense",{token});
+  async function licenseStatus() {
+    const info = await bridge.getLicenseStatus();
+    const label = {trial:"آزمایشی",active:"فعال",grace:"مهلت ۷ روزه",expired:"منقضی"}[info.state];
+    $("licenseBadge").textContent = label;
+    $("licenseInfo").textContent = !info.configured ? "نسخه آزمایشی، بدون کلید عمومی صادرکننده" :
+      [label, info.cafe, info.expiry].filter(Boolean).join(" · ");
+    $("hardware").value = info.hardware;
+    $("licenseForm").hidden = !info.configured;
+  }
   const status = $("opStatus");
+  licenseStatus().catch(()=>{$("licenseBadge").textContent="نامشخص";});
+  bind("licenseForm","submit",async()=>{
+    await bridge.activateLicense($("licenseToken").value.trim());
+    $("licenseForm").reset();
+    await licenseStatus();
+  });
   const amount = value => BigInt(value).toLocaleString("fa-IR");
   const options = (select, items, label) => {
     select.replaceChildren(...items.map(item => new Option(label(item), String(item.id))));
     if (!items.length) select.add(new Option("موردی ثبت نشده", ""));
   };
   async function refresh(panel) {
+    if (panel === "settings") await licenseStatus();
     if (panel === "customers") {
       const {items} = await bridge.listCustomers();
       options($("customerList"),items,x=>x.name);

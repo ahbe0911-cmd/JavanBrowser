@@ -1,0 +1,11 @@
+Chromium Embedded Framework (CEF) — BSD-3-Clause, The Chromium Embedded
+Framework Authors. See CEF-LICENSE.txt distributed with this application.
+
+Chromium — BSD-3-Clause, The Chromium Authors. See CHROMIUM-LICENSE.txt.
+Additional Chromium dependency licenses are available via chrome://credits.
+
+SQLite — dedicated to the public domain by its authors.
+https://www.sqlite.org/copyright.html
+
+Vazirmatn — SIL Open Font License 1.1, The Vazirmatn Project Authors.
+See ui/assets/fonts/OFL.txt.

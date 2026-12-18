@@ -22,6 +22,10 @@ endif()
 add_subdirectory(${CEF_LIBCEF_DLL_WRAPPER_PATH} libcef_dll_wrapper)
 
 set(JAVAN_SOURCES
+    src/licensing/hwid.h
+    src/licensing/hwid.cpp
+    src/licensing/license_manager.h
+    src/licensing/license_manager.cpp
     src/core/paths.h
     src/core/paths.cpp
     src/core/crash_handler.h
@@ -46,9 +50,35 @@ set(JAVAN_SOURCES
     third_party/sqlite/sqlite3.c
 )
 
-add_executable(JavanBrowser WIN32 ${JAVAN_SOURCES})
+set(CEF_TARGET_OUT_DIR "${CMAKE_CURRENT_BINARY_DIR}")
+if(JAVAN_USE_SANDBOX AND EXISTS "${CEF_ROOT}/Release/bootstrap.exe")
+    add_library(JavanBrowser SHARED ${JAVAN_SOURCES})
+    SET_LIBRARY_TARGET_PROPERTIES(JavanBrowser)
+    COPY_SINGLE_FILE(JavanBrowser "${CEF_BINARY_DIR}/bootstrap.exe" "${CEF_TARGET_OUT_DIR}/JavanBrowser.exe")
+    SET_LPAC_ACLS(JavanBrowser)
+    message(STATUS "Windows sandbox enabled via CEF bootstrap")
+else()
+    add_executable(JavanBrowser WIN32 ${JAVAN_SOURCES})
+    SET_EXECUTABLE_TARGET_PROPERTIES(JavanBrowser)
+    if(JAVAN_USE_SANDBOX)
+        find_library(JAVAN_SANDBOX_RELEASE NAMES cef_sandbox PATHS "${CEF_ROOT}/Release" NO_DEFAULT_PATH REQUIRED)
+        target_link_libraries(JavanBrowser PRIVATE "${JAVAN_SANDBOX_RELEASE}" ${CEF_SANDBOX_STANDARD_LIBS})
+        target_compile_definitions(JavanBrowser PRIVATE JAVAN_USE_SANDBOX=1)
+    else()
+        message(WARNING "Explicit development build without sandbox")
+    endif()
+endif()
 
-target_compile_definitions(JavanBrowser PRIVATE JAVAN_VERSION="${PROJECT_VERSION}")
+set(JAVAN_PUBLIC_KEY "$ENV{JAVAN_PUBLIC_KEY}" CACHE STRING "ECDSA P-256 public X and Y in hex")
+if(JAVAN_PUBLIC_KEY)
+    string(LENGTH "${JAVAN_PUBLIC_KEY}" key_length)
+    if(NOT key_length EQUAL 128 OR NOT JAVAN_PUBLIC_KEY MATCHES "^[0-9a-fA-F]+$")
+        message(FATAL_ERROR "Invalid JAVAN_PUBLIC_KEY")
+    endif()
+else()
+    message(STATUS "Trial build: no issuer public key configured")
+endif()
+target_compile_definitions(JavanBrowser PRIVATE JAVAN_PUBLIC_KEY="${JAVAN_PUBLIC_KEY}" JAVAN_VERSION="${PROJECT_VERSION}")
 target_include_directories(JavanBrowser PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sqlite"
@@ -56,7 +86,6 @@ target_include_directories(JavanBrowser PRIVATE
 )
 
 # اعمال تنظیمات استاندارد ویندوز و Runtime Library منطبق با CEF
-SET_EXECUTABLE_TARGET_PROPERTIES(JavanBrowser)
 if(MSVC)
     target_compile_options(JavanBrowser PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/EHsc>)
 endif()
@@ -65,6 +94,7 @@ add_dependencies(JavanBrowser libcef_dll_wrapper)
 target_link_libraries(JavanBrowser PRIVATE
     libcef_lib
     libcef_dll_wrapper
+    bcrypt
     dbghelp
     advapi32
     shell32
@@ -73,32 +103,6 @@ target_link_libraries(JavanBrowser PRIVATE
     gdi32
     ${CEF_STANDARD_LIBS}
 )
-
-if(JAVAN_USE_SANDBOX)
-    find_library(JAVAN_SANDBOX_RELEASE NAMES cef_sandbox PATHS "${CEF_ROOT}/Release" NO_DEFAULT_PATH)
-    find_library(JAVAN_SANDBOX_DEBUG NAMES cef_sandbox PATHS "${CEF_ROOT}/Debug" NO_DEFAULT_PATH)
-    if(NOT JAVAN_SANDBOX_RELEASE)
-        file(GLOB_RECURSE JAVAN_SANDBOX_CANDIDATES "${CEF_ROOT}/*cef_sandbox.lib")
-        list(FILTER JAVAN_SANDBOX_CANDIDATES EXCLUDE REGEX "/Debug/")
-        if(JAVAN_SANDBOX_CANDIDATES)
-            list(GET JAVAN_SANDBOX_CANDIDATES 0 JAVAN_SANDBOX_RELEASE)
-        endif()
-    endif()
-    if(NOT JAVAN_SANDBOX_RELEASE)
-        message(WARNING "CEF distribution has no sandbox library; development build only, sandbox disabled")
-        set(JAVAN_USE_SANDBOX OFF)
-    endif()
-endif()
-if(JAVAN_USE_SANDBOX)
-    if(NOT JAVAN_SANDBOX_DEBUG)
-        set(JAVAN_SANDBOX_DEBUG "${JAVAN_SANDBOX_RELEASE}")
-    endif()
-    if(NOT TARGET cef_sandbox_lib)
-        ADD_LOGICAL_TARGET("cef_sandbox_lib" "${JAVAN_SANDBOX_DEBUG}" "${JAVAN_SANDBOX_RELEASE}")
-    endif()
-    target_link_libraries(JavanBrowser PRIVATE cef_sandbox_lib ${CEF_SANDBOX_STANDARD_LIBS})
-    target_compile_definitions(JavanBrowser PRIVATE JAVAN_USE_SANDBOX=1)
-endif()
 
 # کپی خودکار فایل‌های DLL و Resources کرومیوم در کنار JavanBrowser.exe
 COPY_FILES("JavanBrowser" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
@@ -109,4 +113,14 @@ add_custom_command(TARGET JavanBrowser POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
     "${CMAKE_CURRENT_SOURCE_DIR}/ui"
     "${CMAKE_CURRENT_BINARY_DIR}/ui"
+)
+add_custom_command(TARGET JavanBrowser POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+        "${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.txt"
+        "${CMAKE_CURRENT_SOURCE_DIR}/installer/CHROMIUM-LICENSE.txt"
+        "${CMAKE_CURRENT_BINARY_DIR}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CEF_ROOT}/LICENSE.txt" "${CMAKE_CURRENT_BINARY_DIR}/CEF-LICENSE.txt"
+    VERBATIM
 )
