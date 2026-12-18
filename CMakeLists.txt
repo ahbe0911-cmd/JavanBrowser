@@ -20,6 +20,10 @@ endif()
 add_subdirectory(${CEF_LIBCEF_DLL_WRAPPER_PATH} libcef_dll_wrapper)
 
 set(JAVAN_SOURCES
+    src/core/paths.h
+    src/core/paths.cpp
+    src/core/crash_handler.h
+    src/core/crash_handler.cpp
     src/app/main.cpp
     src/app/javan_app.h
     src/app/javan_app.cpp
@@ -51,6 +55,7 @@ add_dependencies(JavanBrowser libcef_dll_wrapper)
 target_link_libraries(JavanBrowser PRIVATE
     libcef_lib
     libcef_dll_wrapper
+    dbghelp
     crypt32
     gdi32
     ${CEF_STANDARD_LIBS}
