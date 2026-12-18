@@ -11,8 +11,8 @@ int g_live_browser_count = 0;
 bool g_session_restart_pending = false;
 }
 
-JavanClient::JavanClient(std::filesystem::path session_dir)
-    : session_dir_(std::move(session_dir)) {}
+JavanClient::JavanClient(std::filesystem::path session_dir, CefRefPtr<CefRequestContext> customer_context)
+    : customer_context_(customer_context), session_dir_(std::move(session_dir)) {}
 
 void JavanClient::SetBrowserChrome(CefRefPtr<CefTextfield> address_field,
                                    CefRefPtr<CefWindow> window) {
@@ -61,7 +61,6 @@ void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
 
 void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
-    CefRefPtr<CefRequestContext> context = browser->GetHost()->GetRequestContext();
     if (main_browser_ && main_browser_->IsSame(browser)) main_browser_ = nullptr;
     for (auto it = browser_list_.begin(); it != browser_list_.end(); ++it) {
         if ((*it)->IsSame(browser)) {
@@ -71,7 +70,8 @@ void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     }
     if (g_live_browser_count > 0) --g_live_browser_count;
     if (browser_list_.empty()) {
-        SessionManager::Instance().ClearAndScheduleDelete(context, session_dir_);
+        SessionManager::Instance().ClearAndScheduleDelete(customer_context_, session_dir_);
+        customer_context_ = nullptr;
         address_field_ = nullptr;
         CefRefPtr<CefWindow> closing_window = window_;
         window_ = nullptr;
