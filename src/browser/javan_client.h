@@ -16,7 +16,7 @@ class JavanClient : public CefClient,
                     public CefDisplayHandler,
                     public CefDownloadHandler {
 public:
-    explicit JavanClient(std::filesystem::path session_dir = {});
+    explicit JavanClient(std::filesystem::path session_dir, CefRefPtr<CefRequestContext> customer_context);
 
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
@@ -83,6 +83,7 @@ private:
         return true;
     }
 
+    CefRefPtr<CefRequestContext> customer_context_;
     bool session_closing_ = false;
     std::list<CefRefPtr<CefBrowser>> browser_list_;
     std::filesystem::path session_dir_;
