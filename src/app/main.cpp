@@ -33,19 +33,17 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     UNREFERENCED_PARAMETER(lpCmdLine);
     UNREFERENCED_PARAMETER(nCmdShow);
 
+    // Dispatch Chromium subprocesses before browser-only filesystem and font work.
+    CefMainArgs main_args(hInstance);
+    CefRefPtr<JavanApp> app(new JavanApp());
+    const int exit_code = CefExecuteProcess(main_args, app.get(), nullptr);
+    if (exit_code >= 0) return exit_code;
+
     const std::filesystem::path font_path =
         GetExecutableDir() / L"ui" / L"assets" / L"fonts" / L"Vazirmatn-Regular.ttf";
     const bool native_font_loaded =
         std::filesystem::exists(font_path) &&
         AddFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr) > 0;
-
-    CefMainArgs main_args(hInstance);
-    CefRefPtr<JavanApp> app(new JavanApp());
-    const int exit_code = CefExecuteProcess(main_args, app.get(), nullptr);
-    if (exit_code >= 0) {
-        if (native_font_loaded) RemoveFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr);
-        return exit_code;
-    }
 
     CefSettings settings;
     settings.no_sandbox = true;
