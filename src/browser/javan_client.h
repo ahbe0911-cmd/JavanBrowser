@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <list>
 #include "include/cef_client.h"
+#include "include/cef_download_handler.h"
 #include "include/cef_display_handler.h"
 #include "include/cef_life_span_handler.h"
 #include "include/views/cef_textfield.h"
@@ -10,12 +11,17 @@
 
 class JavanClient : public CefClient,
                     public CefLifeSpanHandler,
+                    public CefDownloadHandler,
                     public CefDisplayHandler {
 public:
     explicit JavanClient(std::filesystem::path session_dir = {});
 
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+
+    CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
+    bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url,
+                     const CefString& request_method) override;
 
     bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                   CefRefPtr<CefFrame> frame,

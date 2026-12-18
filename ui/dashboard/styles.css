@@ -85,3 +85,38 @@ body[data-mode=sidebar] .home-root{display:none!important}
 body[data-mode=sidebar] .sidebar-root{display:block;width:100%;height:100%}
 body[data-mode=home] .sidebar-root{display:none!important}
 body[data-mode=sidebar] .sidebar-shell{height:100vh}
+
+/* Shared web app shortcuts */
+body[data-mode=home]{background:radial-gradient(ellipse at 12% 12%,#193961,transparent 57%),radial-gradient(ellipse at 89% 90%,#113b42,transparent 55%),#0b1426}
+body[data-mode=home] .home-root{overflow:auto}
+.home-main{flex:1 0 auto;min-height:min-content;padding:30px 0}
+.home-main h1{font-size:clamp(32px,5vw,54px);margin:0;line-height:1.5}
+.home-main .intro{font-size:15px;margin:6px 0 30px;color:#c0cfe4}
+.messengers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;width:min(760px,100%);margin-top:26px}
+.messengers button{display:flex;align-items:center;gap:12px;padding:20px 16px;border-radius:16px;text-align:right;color:#f7fbff;font:600 16px Vazirmatn,Tahoma,sans-serif;background:linear-gradient(115deg,#ffffff06,color-mix(in srgb,var(--service) 10%,transparent));border:1px solid color-mix(in srgb,var(--service) 25%,transparent);transition:background .18s,border-color .18s}
+.messengers button:hover{background:color-mix(in srgb,var(--service) 18%,transparent);border-color:var(--service)}
+.messengers svg{width:44px;height:44px;padding:10px;flex:none;border-radius:14px;fill:none;stroke:var(--service);stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;background:color-mix(in srgb,var(--service) 14%,transparent)}
+.messengers small{display:block;font:12px/1.7 "Segoe UI",sans-serif;color:#b3c5dd}
+.messengers i{margin-right:auto;font:18px Arial;color:var(--service)}
+.sidebar-root .messengers{margin:16px 0 12px;gap:6px}
+.sidebar-root .messengers button{padding:7px 2px;justify-content:center;font-size:12px;gap:4px;border-radius:10px}
+.sidebar-root .messengers svg{width:20px;height:20px;background:none;padding:1px}
+.sidebar-root .messengers :is(i,small){display:none}
+.sidebar-root .quick-nav{display:flex;gap:2px}
+.sidebar-root .quick-button{justify-content:center;padding:0 3px;white-space:nowrap;font-size:11px;gap:3px}
+.quick-nav .quick-icon,.quick-nav #favoriteCount{display:none}
+#clearSessionBtn{width:auto;padding:0 10px;font-size:12px;color:#ffb6bb}
+.sidebar-root .sidebar-shell{overflow:auto}
+.sidebar-shell .category-list{min-height:104px}
+.sidebar-shell>:not(.category-list){flex-shrink:0}
+.home-footer,.sidebar-root .category-head,.sidebar-root .site-search input{font-size:12px}
+button:focus-visible{outline:2px solid #93e9ff;outline-offset:2px}
+@media(max-width:730px){
+  .home-root .messengers button{flex-direction:column;text-align:center;gap:5px;padding:12px 2px}
+  .home-root .messengers i{display:none}
+}
+@media(max-height:540px){
+  .home-root .topline,.home-root .intro{display:none}
+  .home-root .home-main{padding:12px 0;gap:14px}
+  .home-root .messengers{margin-top:0}
+}

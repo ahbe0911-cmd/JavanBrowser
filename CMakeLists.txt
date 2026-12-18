@@ -46,11 +46,15 @@ target_include_directories(JavanBrowser PRIVATE
 
 # اعمال تنظیمات استاندارد ویندوز و Runtime Library منطبق با CEF
 SET_EXECUTABLE_TARGET_PROPERTIES(JavanBrowser)
+target_compile_options(JavanBrowser PRIVATE /utf-8)
 add_dependencies(JavanBrowser libcef_dll_wrapper)
 
 target_link_libraries(JavanBrowser PRIVATE
     libcef_lib
     libcef_dll_wrapper
+    advapi32
+    shell32
+    uuid
     crypt32
     gdi32
     ${CEF_STANDARD_LIBS}

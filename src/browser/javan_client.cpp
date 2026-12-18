@@ -1,5 +1,6 @@
 #include "browser/javan_client.h"
 #include "app/javan_app.h"
+#include "browser/downloads.h"
 #include "profiles/session_manager.h"
 
 #include "include/cef_app.h"
@@ -27,8 +28,7 @@ void JavanClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
     CEF_REQUIRE_UI_THREAD();
     if (main_browser_ && browser && browser->IsSame(main_browser_) &&
         frame && frame->IsMain() && address_field_) {
-        const std::string address = url.ToString();
-        if (address.rfind("file:///", 0) == 0) {
+        if (JavanApp::IsDashboard(frame)) {
             address_field_->SetText("");
         } else {
             address_field_->SetText(url);
@@ -80,11 +80,18 @@ void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     if (g_live_browser_count == 0 && !g_session_restart_pending) CefQuitMessageLoop();
 }
 
+bool JavanClient::CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url,
+                              const CefString& request_method) {
+    CEF_REQUIRE_UI_THREAD();
+    return downloads::KeepInBrowser(browser->GetHost()->GetWindowHandle(), url, request_method);
+}
+
 bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                            CefRefPtr<CefFrame> frame,
                                            CefProcessId source_process,
                                            CefRefPtr<CefProcessMessage> message) {
     CEF_REQUIRE_UI_THREAD();
+    if (source_process != PID_RENDERER || !JavanApp::IsDashboard(frame)) return false;
     if (message->GetName() == "javan_navigate_main") {
         CefRefPtr<CefListValue> arguments = message->GetArgumentList();
         if (!arguments || arguments->GetSize() < 1 || arguments->GetType(0) != VTYPE_STRING)
@@ -104,7 +111,8 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         g_session_restart_pending = true;
         JavanApp::OpenNewCustomerWindow();
         SessionManager::Instance().ClearAndScheduleDelete(old_context, old_dir);
-        for (const auto& open_browser : browser_list_) {
+        const auto closing = browser_list_;
+        for (const auto& open_browser : closing) {
             if (open_browser) open_browser->GetHost()->CloseBrowser(true);
         }
         return true;

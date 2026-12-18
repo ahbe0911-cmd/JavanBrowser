@@ -3,6 +3,7 @@
 #include "profiles/session_manager.h"
 
 #include <windows.h>
+#include "browser/downloads.h"
 #include <algorithm>
 #include <filesystem>
 #include <functional>
@@ -220,6 +221,7 @@ public:
         toolbar_panel_->AddChildView(home_button_);
         toolbar_panel_->AddChildView(address_field_);
         toolbar_panel_->AddChildView(go_button_);
+        toolbar_panel_->AddChildView(CreateToolbarButton(6, "↓ دانلود", "انتخاب مرورگر پیش‌فرض دانلود"));
         toolbar_layout->SetFlexForView(address_field_, 1);
 
         workspace_panel_->AddChildView(browser_view_);
@@ -288,6 +290,7 @@ private:
             case 2: if (browser->CanGoForward()) browser->GoForward(); break;
             case 3: browser->Reload(); break;
             case 4: browser->GetMainFrame()->LoadURL(GetDashboardUrl()); break;
+            case 6: downloads::Select(browser->GetHost()->GetWindowHandle()); break;
             case 5: Navigate(address_field_->GetText()); break;
             default: break;
         }
@@ -348,11 +351,16 @@ void JavanApp::OnContextInitialized() {
     OpenNewCustomerWindow();
 }
 
+bool JavanApp::IsDashboard(CefRefPtr<CefFrame> frame) {
+    if (!frame || !frame->IsMain()) return false;
+    const std::string url = frame->GetURL().ToString();
+    return url == GetDashboardUrl() || url == GetSidebarUrl();
+}
+
 void JavanApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
                                 CefRefPtr<CefFrame> frame,
                                 CefRefPtr<CefV8Context> context) {
-    const std::string url = frame->GetURL().ToString();
-    if (url.rfind("file:///", 0) != 0) return;
+    if (!IsDashboard(frame)) return;
     CefRefPtr<CefV8Value> global = context->GetGlobal();
     CefRefPtr<CefV8Value> bridge = CefV8Value::CreateObject(nullptr, nullptr);
     CefRefPtr<CefV8Handler> handler = new JavanV8Handler(browser);

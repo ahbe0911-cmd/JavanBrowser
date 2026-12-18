@@ -9,6 +9,7 @@ class JavanApp : public CefApp,
                  public CefRenderProcessHandler {
 public:
     JavanApp() = default;
+    static bool IsDashboard(CefRefPtr<CefFrame> frame);
 
     // باز کردن پنجره جدید با پروفایل ایزوله مشتری
     static void OpenNewCustomerWindow();
