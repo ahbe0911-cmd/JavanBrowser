@@ -78,8 +78,6 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance, LPWSTR lpCmdLine,
 
     CefRunMessageLoop();
     CefShutdown();
-    if (!id.empty() && legacy_cleanup::Plain(user_data_dir.parent_path()))
-        legacy_cleanup::RemoveTree(user_data_dir);
 
     if (native_font_loaded) RemoveFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr);
     return 0;

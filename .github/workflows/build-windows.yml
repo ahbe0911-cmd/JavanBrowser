@@ -154,27 +154,10 @@ jobs:
         run: |
           $app = (Resolve-Path "dist/JavanBrowser").Path
           if (!(Test-Path "$app/ui/extensions/JavanTools/manifest.json")) { throw "Sample missing" }
-          $id = [guid]::NewGuid().ToString("N")
-          $root = Join-Path $env:LOCALAPPDATA "JavanBrowser/Extensions-$id"
-          New-Item -ItemType Directory -Path $root | Out-Null
-          $proc = Start-Process "$app/JavanBrowser.exe" -WorkingDirectory $app -ArgumentList "--javan-extensions=$id" -PassThru
-          try {
-            for ($i = 0; $i -lt 45; $i++) {
-              Start-Sleep -Seconds 1
-              $proc.Refresh()
-              if ($proc.HasExited) { throw "Extensions process exited with code $($proc.ExitCode)" }
-              if ($proc.MainWindowTitle -like 'Javan Extensions | Extensions*') { break }
-            }
-            Write-Host "Extension manager title: $($proc.MainWindowTitle)"
-            if ($proc.MainWindowTitle -notlike 'Javan Extensions | Extensions*') { throw "Manager did not load" }
-            if (!(Test-Path "$root/Profile")) { throw "Isolated profile missing" }
-            $proc.CloseMainWindow() | Out-Null
-            if (!$proc.WaitForExit(20000)) { throw "Extension window did not close" }
-            if (Test-Path "$root/Profile") { throw "Extension profile still exists" }
-          } finally {
-            if (!$proc.HasExited) { taskkill.exe /PID $proc.Id /T /F }
-            Remove-Item -LiteralPath $root -Force -Recurse
-          }
+          cl.exe /nologo /EHsc /std:c++20 /utf-8 /W4 /Isrc tests/extension_window_test.cpp /Fe:window-tests.exe /link shell32.lib ole32.lib user32.lib uuid.lib
+          if ($LASTEXITCODE -ne 0) { throw "Extension window test build failed" }
+          .\window-tests.exe "$app/JavanBrowser.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Extension window lifecycle test failed ($LASTEXITCODE)" }
 
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh

@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <shlobj.h>
 #include <filesystem>
+#include <thread>
 #include "extensions/profile.h"
 #include "profiles/legacy_cleanup.h"
 
@@ -44,6 +45,7 @@ public:
     void Stop() {
         if (job_) CloseHandle(job_); // KILL_ON_JOB_CLOSE also covers subprocesses.
         job_ = nullptr;
+        if (cleanup_.joinable()) cleanup_.join();
         if (process_) {
             WaitForSingleObject(process_, 2000);
             CloseHandle(process_);
@@ -51,7 +53,7 @@ public:
         }
         if (!id_.empty()) {
             auto root = Root(id_);
-            if (!root.empty()) legacy_cleanup::RemoveTree(root);
+            if (!root.empty() && legacy_cleanup::Plain(root.parent_path())) legacy_cleanup::RemoveTree(root);
             id_.clear();
         }
     }
@@ -71,6 +73,15 @@ public:
         wchar_t path[MAX_PATH]{};
         const auto length = GetModuleFileNameW(nullptr, path, MAX_PATH);
         if (!length || length >= MAX_PATH) return false;
+        return Launch(path);
+    }
+
+    // The Windows integration test uses the same job, launcher and cleanup path.
+    HANDLE Process() const { return process_; }
+    fs::path Directory() const { return Root(id_); }
+
+    bool Launch(const wchar_t* path) {
+        if (process_ || job_) return false;
         const auto id = NewId();
         const auto root = Root(id);
         if (root.empty() || !CreateDirectoryW(root.c_str(), nullptr)) return false;
@@ -100,6 +111,19 @@ public:
             TerminateProcess(process_, 1);
             Stop();
         }
+        if (ok) {
+            // Chromium can hold profile files until process teardown, even after CefShutdown.
+            cleanup_ = std::thread([handle = process_, root]() {
+                if (WaitForSingleObject(handle, INFINITE) != WAIT_OBJECT_0) return;
+                for (int attempt = 0; attempt < 12; ++attempt) {
+                    if (!legacy_cleanup::Plain(root.parent_path())) return;
+                    legacy_cleanup::RemoveTree(root);
+                    std::error_code ec;
+                    if (!fs::exists(root, ec) && !ec) return;
+                    Sleep(150);
+                }
+            });
+        }
         return ok;
     }
 
@@ -115,5 +139,6 @@ private:
     HANDLE job_ = nullptr;
     HANDLE process_ = nullptr;
     std::wstring id_;
+    std::thread cleanup_;
 };
 }
