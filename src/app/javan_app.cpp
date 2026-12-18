@@ -330,7 +330,7 @@ void JavanApp::OpenNewCustomerWindow() {
     std::filesystem::path session_dir;
     CefRefPtr<CefRequestContext> customer_context =
         SessionManager::Instance().CreateCustomerContext(session_dir);
-    CefRefPtr<JavanClient> client(new JavanClient(session_dir));
+    CefRefPtr<JavanClient> client(new JavanClient(session_dir, customer_context));
     CefBrowserSettings browser_settings;
     CefRefPtr<JavanBrowserViewDelegate> main_view_delegate =
         new JavanBrowserViewDelegate(false);
@@ -340,7 +340,7 @@ void JavanApp::OpenNewCustomerWindow() {
         client, GetDashboardUrl(), browser_settings, nullptr, customer_context,
         main_view_delegate);
     CefRefPtr<CefBrowserView> sidebar_browser_view = CefBrowserView::CreateBrowserView(
-        client, GetSidebarUrl(), browser_settings, nullptr, customer_context,
+        client, GetSidebarUrl(), browser_settings, nullptr, CefRequestContext::GetGlobalContext(),
         sidebar_view_delegate);
     CefWindow::CreateTopLevelWindow(
         new JavanWindowDelegate(browser_view, sidebar_browser_view, client));
