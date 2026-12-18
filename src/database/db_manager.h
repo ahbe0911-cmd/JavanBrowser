@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <cstdint>
 #include <optional>
 #include <mutex>
 #include <string>
@@ -21,6 +22,17 @@ struct CustomerProfile {
     std::string postal_code;
 };
 
+struct Tariff {
+    int id;
+    std::string title;
+    std::int64_t price;
+    std::string category;
+};
+struct DailyReport {
+    std::int64_t count;
+    std::int64_t total;
+};
+
 class DbManager {
 public:
     static DbManager& Instance();
@@ -34,12 +46,18 @@ public:
     std::vector<CustomerProfile> ListCustomerProfiles();
     std::optional<CustomerProfile> GetCustomerProfile(int id);
     bool DeleteCustomerProfile(int id);
+    bool BackupDatabase(const std::filesystem::path& dest_path);
+    bool SaveTariff(const Tariff& tariff);
+    std::vector<Tariff> ListTariffs();
+    bool RecordTransaction(const std::string& customer, int tariff_id);
+    std::optional<DailyReport> GetDailyReport();
 
 private:
     DbManager() = default;
     ~DbManager();
 
     bool ExecuteSchema();
+    std::vector<CustomerProfile> ReadProfiles(std::optional<int> id);
 
     std::mutex db_mutex_;
     sqlite3* db_ = nullptr;

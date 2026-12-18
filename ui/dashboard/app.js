@@ -1,4 +1,6 @@
 "use strict";
+for (const label of document.querySelectorAll(".appVersion"))
+  label.textContent = window.javanBridge?.getAppVersion?.() || "—";
 if(new URLSearchParams(window.location.search).get("view")==="sidebar"){
   document.body.dataset.mode="sidebar";
 const CATEGORIES=[
@@ -22,6 +24,113 @@ const DEFAULTS=[
 {id:"post",name:"دریافت گواهی کد پستی",url:"https://gnaf2.post.ir",category:"ثبت احوال و پست",icon:"📮",favorite:false},
 {id:"cbi",name:"بانک مرکزی",url:"https://www.cbi.ir",category:"خدمات بانکی",icon:"🏦",favorite:false}];
 const $=id=>document.getElementById(id);
+const bridge = window.javanBridge;
+if (bridge?.operatorRequest) {
+  let seq = 0;
+  const waiting = new Map();
+  window.javanResult = (id, result) => {
+    const pending = waiting.get(id);
+    if (!pending) return;
+    waiting.delete(id);
+    clearTimeout(pending.timer);
+    if (result.ok) pending.resolve(result);
+    else pending.reject(new Error("عملیات انجام نشد. ورودی‌ها و صفحه فعال را بررسی کنید."));
+  };
+  function request(command, fields = {}) {
+    return new Promise((resolve, reject) => {
+      const id = ++seq;
+      const timer = setTimeout(() => {
+        waiting.delete(id);
+        reject(new Error("پاسخی دریافت نشد. پیش از تلاش مجدد، نتیجه را بررسی کنید."));
+      }, 15000);
+      waiting.set(id, {resolve, reject, timer});
+      bridge.operatorRequest(id, JSON.stringify({...fields, command}));
+    });
+  }
+  for (const command of ["listCustomers","listTariffs","getDailyReport","backupDatabase"])
+    bridge[command] = () => request(command);
+  for (const command of ["saveCustomer","saveTariff","recordTransaction"])
+    bridge[command] = data => request(command, typeof data === "string" ? JSON.parse(data) : data);
+  bridge.deleteCustomer = id => request("deleteCustomer",{id});
+  bridge.autofillCustomer = async id => {
+    const {url} = await request("getFillTarget");
+    if (!confirm("اطلاعات مشتری در فرم‌های این سایت وارد شود؟\n" + new URL(url).origin)) return false;
+    return request("autofillCustomer",{id,url});
+  };
+  const status = $("opStatus");
+  const amount = value => BigInt(value).toLocaleString("fa-IR");
+  const options = (select, items, label) => {
+    select.replaceChildren(...items.map(item => new Option(label(item), String(item.id))));
+    if (!items.length) select.add(new Option("موردی ثبت نشده", ""));
+  };
+  async function refresh(panel) {
+    if (panel === "customers") {
+      const {items} = await bridge.listCustomers();
+      options($("customerList"),items,x=>x.name);
+      $("deleteCustomer").disabled = $("fillCustomer").disabled = !items.length;
+    } else if (panel === "billing") {
+      const {items} = await bridge.listTariffs();
+      options($("tariffList"),items,x=>x.title+" · "+amount(x.price)+" ریال");
+      const report = await bridge.getDailyReport();
+      $("report").textContent = "امروز، "+amount(report.count)+" خدمت · "+amount(report.total)+" ریال";
+    }
+  }
+  function bind(id, event, action) {
+    $(id).addEventListener(event, async e => {
+      e.preventDefault();
+      const control = e.submitter || e.currentTarget;
+      if (control.disabled) return;
+      control.disabled = true;
+      status.textContent = "";
+      try { await action(); }
+      catch (error) { status.textContent = error.message; }
+      finally { control.disabled = false; }
+    });
+  }
+  async function show(panel) {
+    for (const tab of $("operator").querySelectorAll("[data-panel]")) {
+      const active = panel === tab.dataset.panel;
+      $(tab.dataset.panel).hidden = !active;
+      tab.setAttribute("aria-pressed", String(active));
+    }
+    status.textContent = "";
+    await refresh(panel);
+  }
+  for (const tab of $("operator").querySelectorAll("[data-panel]"))
+    tab.onclick = () => show(tab.dataset.panel).catch(e=>{status.textContent=e.message;});
+  bind("operatorOpen","click",async()=>{ $("operator").showModal(); await show("customers"); });
+  $("operatorClose").onclick = () => $("operator").close();
+  $("operator").onclose = () => {
+    $("customerForm").reset();
+    $("paymentForm").reset();
+    $("customerList").replaceChildren();
+  };
+  bind("fillCustomer","click",async()=>{
+    if (await bridge.autofillCustomer(Number($("customerList").value)))
+      status.textContent = "درخواست تکمیل ارسال شد. اطلاعات فرم را پیش از ثبت بررسی کنید.";
+  });
+  bind("deleteCustomer","click",async()=>{
+    if (!$("customerList").value || !confirm("مشخصات مشتری انتخاب‌شده حذف شود؟")) return;
+    await bridge.deleteCustomer(Number($("customerList").value));
+    await refresh("customers");
+  });
+  for (const [id,command,panel] of [["customerForm","saveCustomer","customers"],["tariffForm","saveTariff","billing"],["paymentForm","recordTransaction","billing"]]) {
+    bind(id,"submit",async()=>{
+      const data = Object.fromEntries(new FormData($(id)));
+      for (const key of Object.keys(data)) data[key] = data[key].trim();
+      if (id === "paymentForm") data.tariffId = Number($("tariffList").value);
+      await bridge[command](data);
+      $(id).reset();
+      status.textContent = "ثبت شد.";
+      await refresh(panel);
+    });
+  }
+  bind("dbBackup","click",async()=>{
+    const result = await bridge.backupDatabase();
+    status.textContent = "پشتیبان ذخیره شد — " + result.path;
+  });
+}
+
 const ICONS={
 landmark:'<path d="M3 10h18M5 10v9m4-9v9m6-9v9m4-9v9M3 21h18M12 3 2 8h20L12 3Z"/>',
 bank:'<path d="m3 9 9-6 9 6M4 10h16M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18"/>',

@@ -81,6 +81,19 @@ public:
     bool Execute(const CefString& name, CefRefPtr<CefV8Value> object,
                  const CefV8ValueList& arguments, CefRefPtr<CefV8Value>& retval,
                  CefString& exception) override {
+        if (name == "operatorRequest" && browser_ && arguments.size() == 2 &&
+            arguments[0]->IsInt() && arguments[1]->IsString()) {
+            auto msg = CefProcessMessage::Create("javan_operator");
+            msg->GetArgumentList()->SetInt(0, arguments[0]->GetIntValue());
+            msg->GetArgumentList()->SetString(1, arguments[1]->GetStringValue());
+            browser_->GetMainFrame()->SendProcessMessage(PID_BROWSER, msg);
+            retval = CefV8Value::CreateBool(true);
+            return true;
+        }
+        if (name == "getAppVersion") {
+            retval = CefV8Value::CreateString(JAVAN_VERSION);
+            return true;
+        }
         if (name == "idmSetting" && browser_) {
             auto msg = CefProcessMessage::Create("javan_idm");
             if (!arguments.empty()) {
@@ -424,7 +437,11 @@ void JavanApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
         CefV8Value::CreateFunction("navigateMain", handler);
     bridge->SetValue("clearCustomerSession", clear_fn, V8_PROPERTY_ATTRIBUTE_READONLY);
     bridge->SetValue("navigateMain", navigate_fn, V8_PROPERTY_ATTRIBUTE_READONLY);
+    bridge->SetValue("getAppVersion", CefV8Value::CreateFunction("getAppVersion", handler),
+                     V8_PROPERTY_ATTRIBUTE_READONLY);
     if (url == GetSidebarUrl()) {
+        bridge->SetValue("operatorRequest", CefV8Value::CreateFunction("operatorRequest", handler),
+                         V8_PROPERTY_ATTRIBUTE_READONLY);
         bridge->SetValue("idmSetting", CefV8Value::CreateFunction("idmSetting", handler),
                          V8_PROPERTY_ATTRIBUTE_READONLY);
     }

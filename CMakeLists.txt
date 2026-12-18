@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(JavanBrowser LANGUAGES C CXX)
+project(JavanBrowser VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -48,6 +48,7 @@ set(JAVAN_SOURCES
 
 add_executable(JavanBrowser WIN32 ${JAVAN_SOURCES})
 
+target_compile_definitions(JavanBrowser PRIVATE JAVAN_VERSION="${PROJECT_VERSION}")
 target_include_directories(JavanBrowser PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sqlite"

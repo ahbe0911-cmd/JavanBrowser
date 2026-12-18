@@ -7,7 +7,7 @@ namespace javan::autofill {
 
 class AutofillEngine {
 public:
-    static void FillActiveForm(CefRefPtr<CefBrowser> browser,
+    static bool FillActiveForm(CefRefPtr<CefBrowser> browser,
                                const javan::db::CustomerProfile& profile);
 };
 

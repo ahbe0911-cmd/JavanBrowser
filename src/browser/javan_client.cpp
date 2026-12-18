@@ -1,3 +1,8 @@
+#include "autofill/autofill_engine.h"
+#include "core/paths.h"
+#include "include/cef_parser.h"
+#include <charconv>
+#include <chrono>
 #include "browser/tab_manager.h"
 #include "browser/javan_client.h"
 #include "app/javan_app.h"
@@ -7,6 +12,83 @@
 #include "include/cef_app.h"
 #include "include/cef_values.h"
 #include "include/wrapper/cef_helpers.h"
+
+namespace {
+using Dict = CefRefPtr<CefDictionaryValue>;
+
+Dict OperatorCommand(const std::string& command, Dict input, CefRefPtr<CefBrowser> active) {
+    auto& db = javan::db::DbManager::Instance();
+    auto result = CefDictionaryValue::Create();
+    auto rows = CefListValue::Create();
+    bool ok = false;
+    const auto str = [&](const char* key) { return input->GetString(key).ToString(); };
+    if (command == "listCustomers") {
+        for (const auto& customer : db.ListCustomerProfiles()) {
+            auto row = CefDictionaryValue::Create();
+            row->SetInt("id", customer.id);
+            row->SetString("name", customer.first_name + " " + customer.last_name);
+            rows->SetDictionary(rows->GetSize(), row);
+        }
+        ok = result->SetList("items", rows);
+    } else if (command == "saveCustomer") {
+        javan::db::CustomerProfile profile;
+        profile.first_name = str("firstName");
+        profile.last_name = str("lastName");
+        profile.national_code = str("nationalCode");
+        profile.mobile = str("mobile");
+        profile.birth_date = str("birthDate");
+        profile.address = str("address");
+        profile.postal_code = str("postalCode");
+        ok = !profile.first_name.empty() && !profile.last_name.empty() && db.SaveCustomerProfile(profile);
+    } else if (command == "deleteCustomer") {
+        ok = db.DeleteCustomerProfile(input->GetInt("id"));
+    } else if (command == "autofillCustomer") {
+        auto profile = db.GetCustomerProfile(input->GetInt("id"));
+        ok = profile && active && active->GetMainFrame() &&
+             active->GetMainFrame()->GetURL().ToString() == str("url") &&
+             javan::autofill::AutofillEngine::FillActiveForm(active, *profile);
+    } else if (command == "getFillTarget") {
+        if (active && active->GetMainFrame()) {
+            const auto url = active->GetMainFrame()->GetURL().ToString();
+            ok = url.starts_with("https://") && result->SetString("url", url);
+        }
+    } else if (command == "listTariffs") {
+        for (const auto& tariff : db.ListTariffs()) {
+            auto row = CefDictionaryValue::Create();
+            row->SetInt("id", tariff.id);
+            row->SetString("title", tariff.title);
+            row->SetString("category", tariff.category);
+            row->SetString("price", std::to_string(tariff.price));
+            rows->SetDictionary(rows->GetSize(), row);
+        }
+        ok = result->SetList("items", rows);
+    } else if (command == "saveTariff") {
+        const auto price = str("price");
+        std::int64_t amount = 0;
+        const auto end = price.data() + price.size();
+        const auto parsed = std::from_chars(price.data(), end, amount);
+        ok = parsed.ec == std::errc{} && parsed.ptr == end && amount <= 999999999999LL &&
+             db.SaveTariff({0, str("title"), amount, str("category")});
+    } else if (command == "recordTransaction") {
+        ok = db.RecordTransaction(str("customer"), input->GetInt("tariffId"));
+    } else if (command == "getDailyReport") {
+        if (auto report = db.GetDailyReport()) {
+            result->SetString("count", std::to_string(report->count));
+            ok = result->SetString("total", std::to_string(report->total));
+        }
+    } else if (command == "backupDatabase") {
+        const auto folder = javan::core::GetUserDataDir() / L"Backups";
+        std::error_code ec;
+        std::filesystem::create_directories(folder, ec);
+        const auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+        const auto dest = folder / (L"Javan-" + std::to_wstring(stamp) + L".db");
+        ok = !ec && db.BackupDatabase(dest);
+        if (ok) result->SetString("path", dest.wstring());
+    }
+    result->SetBool("ok", ok);
+    return result;
+}
+}
 
 namespace {
 int g_live_browser_count = 0;
@@ -103,11 +185,27 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         !frame->IsMain() || !message) return false;
     if (!JavanApp::IsTrustedUiUrl(frame->GetURL().ToString())) return false;
     if (session_closing_ || g_session_restart_pending) return true;
-    if (message->GetName() == "javan_idm") {
+    if (message->GetName() == "javan_idm" || message->GetName() == "javan_operator") {
         if (!browser->GetHost()->GetRequestContext()->IsSame(CefRequestContext::GetGlobalContext()) ||
             !frame->GetURL().ToString().ends_with("?view=sidebar")) return true;
         auto& db = javan::db::DbManager::Instance();
         auto args = message->GetArgumentList();
+        if (message->GetName() == "javan_operator") {
+            if (args->GetSize() != 2 || args->GetType(0) != VTYPE_INT ||
+                args->GetType(1) != VTYPE_STRING || args->GetString(1).length() > 16384) return true;
+            auto parsed = CefParseJSON(args->GetString(1), JSON_PARSER_RFC);
+            if (!parsed || parsed->GetType() != VTYPE_DICTIONARY) return true;
+            auto input = parsed->GetDictionary();
+            auto output = CefValue::Create();
+            output->SetDictionary(OperatorCommand(input->GetString("command").ToString(), input, main_browser_));
+            const auto payload = CefWriteJSON(output, JSON_WRITER_DEFAULT).ToString();
+            if (!payload.empty()) {
+                const auto script = "window.javanResult?.(" + std::to_string(args->GetInt(0)) +
+                                    "," + payload + ");";
+                frame->ExecuteJavaScript(script, frame->GetURL(), 0);
+            }
+            return true;
+        }
         constexpr auto key = "use_idm_when_available";
         const bool ok = !args->GetSize() || (args->GetSize() == 1 && args->GetType(0) == VTYPE_BOOL &&
                         db.SetSetting(key, args->GetBool(0) ? "1" : "0"));

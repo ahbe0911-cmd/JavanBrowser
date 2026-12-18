@@ -46,7 +46,7 @@
   </main>
 
   <footer class="home-footer">
-    <span>JAVAN BROWSER <i>•</i> نسخه 1.2.0</span>
+    <span>JAVAN BROWSER <i>•</i> نسخه <bdi class="appVersion"></bdi></span>
     <span id="jalaliDate"> </span>
     <span id="clock">--:--</span>
   </footer>
@@ -75,16 +75,64 @@
     <main id="categoryList" class="category-list"></main>
 
     <footer class="sidebar-footer">
-      <label title="نشانی کامل دانلود، شامل پارامترهای خصوصی، به IDM ارسال می‌شود">
-        <input type="checkbox" id="useIdm" disabled> ارسال دانلودها به IDM
-      </label>
+      <button id="operatorOpen" class="add-site">مشتریان، صندوق و تنظیمات</button>
+      <dialog id="operator" aria-labelledby="operatorTitle">
+        <header><strong id="operatorTitle">پنل اپراتور</strong><button type="button" id="operatorClose" aria-label="بستن">×</button></header>
+        <nav>
+          <button type="button" data-panel="customers">مشتریان</button>
+          <button type="button" data-panel="billing">صندوق</button>
+          <button type="button" data-panel="settings">تنظیمات</button>
+        </nav>
+        <section id="customers">
+          <h3>مشتریان و تکمیل خودکار</h3>
+          <select id="customerList" aria-label="انتخاب مشتری"></select>
+          <div class="row"><button id="fillCustomer">تکمیل فرم</button><button id="deleteCustomer">حذف مشتری</button></div>
+          <details><summary>ثبت مشتری با رضایت او</summary>
+            <form id="customerForm">
+              <input name="firstName" required maxlength="60" placeholder="نام">
+              <input name="lastName" required maxlength="90" placeholder="نام خانوادگی">
+              <input name="nationalCode" maxlength="10" inputmode="numeric" placeholder="کد ملی">
+              <input name="mobile" maxlength="15" type="tel" placeholder="موبایل">
+              <input name="birthDate" maxlength="16" placeholder="تاریخ تولد">
+              <input name="address" maxlength="300" placeholder="نشانی">
+              <input name="postalCode" maxlength="10" inputmode="numeric" placeholder="کد پستی">
+              <button>ذخیره مشتری</button>
+            </form>
+          </details>
+        </section>
+        <section id="billing" hidden>
+          <h3>صندوق و تعرفه خدمات</h3>
+          <output id="report"></output>
+          <form id="paymentForm">
+            <select id="tariffList" required aria-label="انتخاب خدمت"></select>
+            <input name="customer" maxlength="120" placeholder="نام مشتری (اختیاری)">
+            <button>ثبت دریافت</button>
+          </form>
+          <details><summary>افزودن یا اصلاح تعرفه</summary>
+            <form id="tariffForm">
+              <input name="title" required maxlength="128" placeholder="عنوان خدمت">
+              <input name="category" maxlength="80" placeholder="دسته‌بندی">
+              <input name="price" type="number" min="1" max="999999999999" required placeholder="مبلغ به ریال">
+              <button>ذخیره تعرفه</button>
+            </form>
+          </details>
+        </section>
+        <section id="settings" hidden>
+          <h3>دانلود و پشتیبان‌گیری</h3>
+          <label><input type="checkbox" id="useIdm" disabled> ارسال دانلودها به IDM</label>
+          <p>با فعال‌سازی، نشانی کامل دانلود شامل پارامترهای خصوصی به IDM منتقل می‌شود.</p>
+          <button id="dbBackup">تهیه پشتیبان پایگاه داده</button>
+          <p>برای بازیابی اطلاعات رمزگذاری‌شده به حساب ویندوز همین دستگاه نیاز دارید.</p>
+        </section>
+        <p id="opStatus" role="status"></p>
+      </dialog>
       <button id="addSiteBtn" class="add-site"><span>＋</span> افزودن سامانه جدید</button>
       <div class="footer-actions">
         <button id="backupBtn" title="پشتیبان‌گیری">⇩</button>
         <button id="restoreBtn" title="بازیابی پشتیبان">⇧</button>
         <button id="clearSessionBtn" title="پایان نشست مشتری">⏻</button>
         <input id="restoreFile" type="file" accept=".json,application/json" hidden>
-        <span>نسخه 1.2.0</span>
+        <span>نسخه <bdi class="appVersion"></bdi></span>
       </div>
     </footer>
   </div>

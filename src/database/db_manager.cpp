@@ -104,6 +104,20 @@ bool DbManager::ExecuteSchema() {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
 
+        CREATE TABLE IF NOT EXISTS services_tariff (
+            id INTEGER PRIMARY KEY,
+            title TEXT NOT NULL UNIQUE,
+            price_irr INTEGER NOT NULL CHECK(price_irr > 0),
+            category TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS transactions (
+            id INTEGER PRIMARY KEY,
+            customer_name TEXT NOT NULL,
+            service_title TEXT NOT NULL,
+            amount_irr INTEGER NOT NULL CHECK(amount_irr > 0),
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS transactions_by_time ON transactions(created_at);
         CREATE TABLE IF NOT EXISTS application_logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             level TEXT NOT NULL,
@@ -154,21 +168,21 @@ bool DbManager::SaveCustomerProfile(const CustomerProfile& profile) {
 }
 
 std::vector<CustomerProfile> DbManager::ListCustomerProfiles() {
+    return ReadProfiles(std::nullopt);
+}
+
+std::vector<CustomerProfile> DbManager::ReadProfiles(std::optional<int> id) {
     std::lock_guard lock(db_mutex_);
     std::vector<CustomerProfile> results;
     if (!db_) return results;
 
-    const char* sql = R"SQL(
-        SELECT id, first_name, last_name, national_code_enc, mobile_enc,
-               birth_date_enc, address_enc, postal_code_enc
-        FROM autofill_profiles
-        ORDER BY id DESC;
-    )SQL";
-
+    std::string sql = "SELECT id, first_name, last_name, national_code_enc, mobile_enc,"
+                      " birth_date_enc, address_enc, postal_code_enc FROM autofill_profiles";
+    sql += id ? " WHERE id = ?" : " ORDER BY id DESC";
     sqlite3_stmt* stmt = nullptr;
-    if (sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+    if (sqlite3_prepare_v2(db_, sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK)
         return results;
-    }
+    if (id) sqlite3_bind_int(stmt, 1, *id);
 
     auto read_col = [](sqlite3_stmt* s, int idx) -> std::string {
         const unsigned char* txt = sqlite3_column_text(s, idx);
@@ -193,10 +207,8 @@ std::vector<CustomerProfile> DbManager::ListCustomerProfiles() {
 }
 
 std::optional<CustomerProfile> DbManager::GetCustomerProfile(int id) {
-    auto all = ListCustomerProfiles();
-    for (const auto& item : all) {
-        if (item.id == id) return item;
-    }
+    auto rows = ReadProfiles(id);
+    if (!rows.empty()) return std::move(rows.front());
     return std::nullopt;
 }
 
@@ -211,6 +223,85 @@ bool DbManager::DeleteCustomerProfile(int id) {
     sqlite3_bind_int(stmt, 1, id);
     bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
     sqlite3_finalize(stmt);
+    return ok;
+}
+
+bool DbManager::SaveTariff(const Tariff& tariff) {
+    std::lock_guard lock(db_mutex_);
+    sqlite3_stmt* stmt = nullptr;
+    constexpr auto sql = "INSERT INTO services_tariff(title,price_irr,category) VALUES(?,?,?) "
+                         "ON CONFLICT(title) DO UPDATE SET price_irr=excluded.price_irr,category=excluded.category";
+    if (!db_ || tariff.title.empty() || tariff.price <= 0 ||
+        sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) != SQLITE_OK) return false;
+    sqlite3_bind_text(stmt, 1, tariff.title.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 2, tariff.price);
+    sqlite3_bind_text(stmt, 3, tariff.category.c_str(), -1, SQLITE_TRANSIENT);
+    const bool ok = sqlite3_step(stmt) == SQLITE_DONE;
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
+std::vector<Tariff> DbManager::ListTariffs() {
+    std::lock_guard lock(db_mutex_);
+    std::vector<Tariff> result;
+    sqlite3_stmt* stmt = nullptr;
+    constexpr auto sql = "SELECT id,title,price_irr,category FROM services_tariff ORDER BY category,title";
+    if (!db_ || sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) != SQLITE_OK) return result;
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        const auto* title = sqlite3_column_text(stmt, 1);
+        const auto* category = sqlite3_column_text(stmt, 3);
+        if (title && category)
+            result.push_back({sqlite3_column_int(stmt, 0), reinterpret_cast<const char*>(title),
+                              sqlite3_column_int64(stmt, 2), reinterpret_cast<const char*>(category)});
+    }
+    sqlite3_finalize(stmt);
+    return result;
+}
+
+bool DbManager::RecordTransaction(const std::string& customer, int tariff_id) {
+    std::lock_guard lock(db_mutex_);
+    sqlite3_stmt* stmt = nullptr;
+    constexpr auto sql = "INSERT INTO transactions(customer_name,service_title,amount_irr) "
+                         "SELECT ?,title,price_irr FROM services_tariff WHERE id=?";
+    if (!db_ || sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) != SQLITE_OK) return false;
+    sqlite3_bind_text(stmt, 1, customer.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(stmt, 2, tariff_id);
+    const bool ok = sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(db_) == 1;
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
+std::optional<DailyReport> DbManager::GetDailyReport() {
+    std::lock_guard lock(db_mutex_);
+    sqlite3_stmt* stmt = nullptr;
+    constexpr auto sql = "SELECT count(*),coalesce(sum(amount_irr),0) FROM transactions "
+                         "WHERE created_at >= datetime('now','localtime','start of day','utc') "
+                         "AND created_at < datetime('now','localtime','start of day','+1 day','utc')";
+    if (!db_ || sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) != SQLITE_OK) return std::nullopt;
+    std::optional<DailyReport> result;
+    if (sqlite3_step(stmt) == SQLITE_ROW)
+        result = DailyReport{sqlite3_column_int64(stmt, 0), sqlite3_column_int64(stmt, 1)};
+    sqlite3_finalize(stmt);
+    return result;
+}
+
+bool DbManager::BackupDatabase(const std::filesystem::path& dest_path) {
+    std::lock_guard lock(db_mutex_);
+    std::error_code ec;
+    if (!db_ || std::filesystem::exists(dest_path, ec) || ec) return false;
+    sqlite3* dest = nullptr;
+    const auto path = dest_path.u8string();
+    bool ok = sqlite3_open(reinterpret_cast<const char*>(path.c_str()), &dest) == SQLITE_OK;
+    if (ok) {
+        auto* backup = sqlite3_backup_init(dest, "main", db_, "main");
+        ok = backup != nullptr;
+        if (backup) {
+            const int step = sqlite3_backup_step(backup, -1);
+            ok = sqlite3_backup_finish(backup) == SQLITE_OK && step == SQLITE_DONE;
+        }
+    }
+    if (dest) sqlite3_close(dest);
+    if (!ok) std::filesystem::remove(dest_path, ec);
     return ok;
 }
 
