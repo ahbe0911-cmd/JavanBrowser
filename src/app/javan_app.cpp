@@ -321,6 +321,10 @@ private:
 
 }  // namespace
 
+bool JavanApp::IsTrustedUiUrl(const std::string& url) {
+    return url == GetDashboardUrl() || url == GetSidebarUrl();
+}
+
 void JavanApp::OpenNewCustomerWindow() {
     CEF_REQUIRE_UI_THREAD();
     std::filesystem::path session_dir;
@@ -354,7 +358,7 @@ void JavanApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
     if (!frame || !frame->IsMain()) return;
     const std::string url = frame->GetURL().ToString();
     // Expose native commands only to the bundled dashboard and sidebar.
-    if (url != GetDashboardUrl() && url != GetSidebarUrl()) return;
+    if (!IsTrustedUiUrl(url)) return;
     CefRefPtr<CefV8Value> global = context->GetGlobal();
     CefRefPtr<CefV8Value> bridge = CefV8Value::CreateObject(nullptr, nullptr);
     CefRefPtr<CefV8Handler> handler = new JavanV8Handler(browser);
