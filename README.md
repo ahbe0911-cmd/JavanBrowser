@@ -26,3 +26,8 @@
 ## نکته سازگاری
 
 این نسخه از CEF با Chrome Runtime استفاده می‌کند. سازگاری افزونه‌های Chrome و سرویس‌های وب باید در محیط واقعی و با افزونه‌های موردنیاز هر کافی‌نت آزموده شود؛ صرف استفاده از Chrome Runtime به معنی تأیید کامل همه افزونه‌ها نیست.
+
+
+## Chrome extension compatibility (Phase 9)
+
+The application embeds CEF with Chrome runtime style and custom Views chrome. This does not establish Chrome Web Store compatibility. The Windows workflow currently selects the latest stable CEF dynamically. Before enabling extension installation, verify the exact CEF version, supported extension loading mechanism, Manifest V3 service workers, extension UI, permissions and isolation between customer sessions. Do not advertise Web Store installation or expose an installer until these tests pass. Never share extension storage or permissions between cafe customers by default.
