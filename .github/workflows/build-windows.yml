@@ -1,8 +1,8 @@
-name: Build & Release Javan Browser v1.6.0 (Windows x64)
+name: Build & Release Javan Browser v1.7.0 (Windows x64)
 
 on:
   push:
-    branches: [ "main", "feature/javan-1.6-extensions" ]
+    branches: [ "main", "feature/javan-1.7-downloads" ]
     tags: [ "v*" ]
   workflow_dispatch:
 
@@ -125,7 +125,7 @@ jobs:
           }
           $exports = dumpbin.exe /exports "$app/JavanBrowser.dll"
           if ($LASTEXITCODE -ne 0 -or !($exports -match 'RunWinMain')) { throw "Missing bootstrap entry point" }
-          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.6.0-Windows-x64.zip" -Force
+          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.7.0-Windows-x64.zip" -Force
 
       - name: Smoke test packaged Windows sandbox launcher
         shell: pwsh
@@ -159,6 +159,12 @@ jobs:
           .\window-tests.exe "$app/JavanBrowser.exe"
           if ($LASTEXITCODE -ne 0) { throw "Extension window lifecycle test failed ($LASTEXITCODE)" }
 
+      - name: Test download controls with a local attachment
+        shell: pwsh
+        env:
+          PYTHONUTF8: "1"
+        run: python tests/download_flow.py
+
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh
         run: |
@@ -170,28 +176,28 @@ jobs:
       - name: Verify release files
         shell: pwsh
         run: |
-          if (-not (Test-Path "release/JavanBrowser-v1.6.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
-          if (-not (Test-Path "release/JavanBrowser-Setup-v1.6.0.exe")) { throw "Installer EXE missing." }
+          if (-not (Test-Path "release/JavanBrowser-v1.7.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
+          if (-not (Test-Path "release/JavanBrowser-Setup-v1.7.0.exe")) { throw "Installer EXE missing." }
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: JavanBrowser-v1.6.0-Windows-x64
+          name: JavanBrowser-v1.7.0-Windows-x64
           path: |
-            release/JavanBrowser-v1.6.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.6.0.exe
+            release/JavanBrowser-v1.7.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.7.0.exe
           if-no-files-found: error
           retention-days: 90
 
       - name: Publish public Windows download release
-        if: github.ref == 'refs/tags/v1.6.0'
+        if: github.ref == 'refs/tags/v1.7.0'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6.0
+          tag_name: v1.7.0
           target_commitish: ${{ github.sha }}
-          name: Javan Browser v1.6.0
+          name: Javan Browser v1.7.0
           files: |
-            release/JavanBrowser-v1.6.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.6.0.exe
+            release/JavanBrowser-v1.7.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.7.0.exe
           generate_release_notes: true
           fail_on_unmatched_files: true

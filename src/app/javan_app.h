@@ -10,6 +10,9 @@ class JavanApp : public CefApp,
 public:
     JavanApp() = default;
     bool extension_window = false;
+    static bool IsDownloads(CefRefPtr<CefFrame> frame);
+    bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                                  CefProcessId source, CefRefPtr<CefProcessMessage> message) override;
     static bool IsDashboard(CefRefPtr<CefFrame> frame);
 
     // باز کردن پنجره جدید با پروفایل ایزوله مشتری

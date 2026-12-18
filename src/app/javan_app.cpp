@@ -59,6 +59,10 @@ std::string GetDashboardUrl() {
     return GetLocalUiUrl(std::filesystem::path(L"dashboard") / L"index.html");
 }
 
+std::string DownloadsUrl() {
+    return GetLocalUiUrl(std::filesystem::path(L"dashboard") / L"downloads.html");
+}
+
 std::string GetSidebarUrl() {
     return GetDashboardUrl() + "?view=sidebar";
 }
@@ -85,6 +89,17 @@ public:
     bool Execute(const CefString& name, CefRefPtr<CefV8Value> object,
                  const CefV8ValueList& arguments, CefRefPtr<CefV8Value>& retval,
                  CefString& exception) override {
+        if (name == "downloadCommand" && browser_ && arguments.size() == 2 &&
+            arguments[0]->IsString() && arguments[1]->IsUInt()) {
+            auto msg = CefProcessMessage::Create("javan_download_command");
+            auto args = msg->GetArgumentList();
+            args->SetSize(2);
+            args->SetString(0, arguments[0]->GetStringValue());
+            args->SetDouble(1, static_cast<double>(arguments[1]->GetUIntValue()));
+            browser_->GetMainFrame()->SendProcessMessage(PID_BROWSER, msg);
+            retval = CefV8Value::CreateBool(true);
+            return true;
+        }
         if (name == "clearCustomerSession" && browser_) {
             CefRefPtr<CefProcessMessage> message =
                 CefProcessMessage::Create("javan_clear_customer_session");
@@ -223,7 +238,8 @@ public:
         toolbar_panel_->AddChildView(home_button_);
         toolbar_panel_->AddChildView(address_field_);
         toolbar_panel_->AddChildView(go_button_);
-        toolbar_panel_->AddChildView(CreateToolbarButton(6, "↓ دانلود", "انتخاب مرورگر پیش‌فرض دانلود"));
+        toolbar_panel_->AddChildView(CreateToolbarButton(14, "↓ دانلودها", "مدیریت دانلودها  Ctrl+J"));
+        toolbar_panel_->AddChildView(CreateToolbarButton(6, "▾", "انتخاب برنامهٔ پیش‌فرض دانلود"));
         toolbar_panel_->AddChildView(CreateToolbarButton(13, "افزونه‌ها", "پنجرهٔ جداگانهٔ افزونه‌ها  Ctrl+Shift+E"));
         toolbar_layout->SetFlexForView(address_field_, 1);
 
@@ -331,6 +347,7 @@ private:
         window->SetAccelerator(8, 'W', false, true, false, true);
         window->SetAccelerator(9, VK_TAB, true, true, false, true);
         window->SetAccelerator(10, VK_TAB, false, true, false, true);
+        window->SetAccelerator(14, 'J', false, true, false, true);
         window->SetAccelerator(13, 'E', true, true, false, true);
         window->SetAccelerator(12, VK_DELETE, true, true, false, true);
         window->SetAccelerator(11, 'L', false, true, false, true);
@@ -388,6 +405,17 @@ private:
         ShowTab(tabs_.active());
     }
 
+    void ShowDownloads() {
+        for (size_t i = 0; i < tabs_.count(); ++i) {
+            auto current = tabs_[i].view->GetBrowser();
+            if (current && JavanApp::IsDownloads(current->GetMainFrame())) {
+                ShowTab(i);
+                return;
+            }
+        }
+        AddTab(DownloadsUrl());
+    }
+
     void OpenService(const std::string& url) {
         // A shortcut remains associated only while the tab is on its origin.
         for (size_t i = 0; i < tabs_.count(); ++i) {
@@ -425,7 +453,14 @@ private:
             if (window) window->Close();
             return;
         }
+        if (client_->transfers.HasActive(browser->GetIdentifier())) {
+            MessageBoxW(browser->GetHost()->GetWindowHandle(),
+                L"در این تب دانلود فعال دارید. برای ادامهٔ دانلود، تب را باز بگذارید. برای لغو، به دانلودها بروید.",
+                L"دانلود فعال • Ctrl+J", MB_OK | MB_ICONINFORMATION | MB_RTLREADING);
+            return;
+        }
         if (!JavanApp::IsDashboard(browser->GetMainFrame()) &&
+            !JavanApp::IsDownloads(browser->GetMainFrame()) &&
             MessageBoxW(browser->GetHost()->GetWindowHandle(),
                 L"تب بسته شود؟ تغییرات ذخیره‌نشده ممکن است از دست برود.",
                 L"Javan Browser", MB_YESNO | MB_DEFBUTTON2 | MB_RTLREADING) != IDYES)
@@ -469,6 +504,7 @@ private:
             case 8: CloseTab(tabs_.active()); break;
             case 9:
             case 10: tabs_.cycle(id == 9); ShowTab(tabs_.active()); break;
+            case 14: ShowDownloads(); break;
             case 13: client_->OpenExtensions(); break;
             case 12: client_->EndSession(); break;
             case 11: address_field_->RequestFocus(); address_field_->SelectAll(false); break;
@@ -487,6 +523,10 @@ private:
         if (!browser_view_ || !address_field_) return;
         const std::string url = NormalizeAddress(input.ToString());
         if (url.empty()) return;
+        if (url == "chrome://downloads" || url == "chrome://downloads/") {
+            ShowDownloads();
+            return;
+        }
         if (url == "chrome://extensions" || url == "chrome://extensions/") {
             client_->OpenExtensions();
             return;
@@ -549,6 +589,27 @@ void JavanApp::OnContextInitialized() {
     OpenNewCustomerWindow();
 }
 
+bool JavanApp::IsDownloads(CefRefPtr<CefFrame> frame) {
+    return frame && frame->IsMain() && frame->GetURL().ToString() == DownloadsUrl();
+}
+
+bool JavanApp::OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
+                                        CefProcessId source, CefRefPtr<CefProcessMessage> message) {
+    if (source != PID_BROWSER || message->GetName() != "javan_download_rows" ||
+        !IsDownloads(frame)) return false;
+    auto context = frame->GetV8Context();
+    if (context && context->IsValid() && context->Enter()) {
+        auto fn = context->GetGlobal()->GetValue("renderDownloads");
+        if (fn && fn->IsFunction()) {
+            CefV8ValueList args;
+            args.push_back(CefV8Value::CreateString(message->GetArgumentList()->GetString(0)));
+            fn->ExecuteFunction(nullptr, args);
+        }
+        context->Exit();
+    }
+    return true;
+}
+
 bool JavanApp::IsDashboard(CefRefPtr<CefFrame> frame) {
     if (!frame || !frame->IsMain()) return false;
     const std::string url = frame->GetURL().ToString();
@@ -558,6 +619,12 @@ bool JavanApp::IsDashboard(CefRefPtr<CefFrame> frame) {
 void JavanApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
                                 CefRefPtr<CefFrame> frame,
                                 CefRefPtr<CefV8Context> context) {
+    if (IsDownloads(frame)) {
+        context->GetGlobal()->SetValue("downloadCommand",
+            CefV8Value::CreateFunction("downloadCommand", new JavanV8Handler(browser)),
+            V8_PROPERTY_ATTRIBUTE_READONLY);
+        return;
+    }
     if (!IsDashboard(frame)) return;
     CefRefPtr<CefV8Value> global = context->GetGlobal();
     CefRefPtr<CefV8Value> bridge = CefV8Value::CreateObject(nullptr, nullptr);

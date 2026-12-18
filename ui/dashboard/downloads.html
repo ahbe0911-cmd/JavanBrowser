@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'">
+<title>دانلودها</title>
+<link rel="stylesheet" href="downloads.css">
+<body>
+<main>
+<header><div class="glyph" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 4v16m-7-7 7 7 7-7M5 21v5h22v-5"/></svg></div>
+<div><h1>دانلودها</h1><span>نشست فعلی مرورگر جوان</span></div>
+<button id="clear" disabled title="فایل‌ها روی دستگاه باقی می‌مانند">پاک‌کردن سوابق</button></header>
+<section class="stats" aria-label="خلاصه دانلود">
+<div>فعال<b id="active">۰</b></div><div>سرعت کل<b id="speed">—</b></div><div>تکمیل‌شده<b id="done">۰</b></div>
+</section>
+<nav><button data-filter="all" aria-pressed="true">همه</button><button data-filter="pending">در جریان</button><button data-filter="complete">تکمیل‌شده</button>
+<input type="search" placeholder="جستجوی نام فایل" aria-label="جستجوی نام فایل"></nav>
+<p id="notice" role="status"></p>
+<section id="list" aria-label="فهرست فایل‌ها"></section>
+<p id="empty">در حال دریافت فهرست…</p>
+<footer>فقط دانلودهای داخلی این نشست نمایش داده می‌شوند. برای فایل‌های واگذارشده به IDM یا مرورگر دیگر، همان برنامه را بررسی کنید.</footer>
+</main>
+<template id="row"><article>
+<div class="line"><bdi></bdi><span class="state"></span></div>
+<progress max="100" aria-label="درصد دانلود"></progress>
+<div class="line"><div class="meta"></div><div class="actions">
+<button data-action="pause">مکث</button><button data-action="resume">ادامه</button><button data-action="cancel">لغو</button>
+</div></div>
+</article></template>
+<script src="downloads.js"></script>
+</body></html>
