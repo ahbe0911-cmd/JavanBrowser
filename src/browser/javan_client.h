@@ -83,6 +83,7 @@ private:
         return true;
     }
 
+    bool session_closing_ = false;
     std::list<CefRefPtr<CefBrowser>> browser_list_;
     std::filesystem::path session_dir_;
     CefRefPtr<CefTextfield> address_field_;
