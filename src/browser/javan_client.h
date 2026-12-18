@@ -2,6 +2,8 @@
 
 #include <filesystem>
 #include <list>
+#include <windows.h>
+#include <shlobj.h>
 #include "include/cef_client.h"
 #include "include/cef_display_handler.h"
 #include "include/cef_download_handler.h"
@@ -28,6 +30,10 @@ public:
         // Let the user explicitly select a destination; never silently save
         // customer downloads into a temporary session directory.
         if (!callback) return false;
+        if (download_item && TryExternalDownload(download_item->GetURL().ToWString())) {
+            // Returning true without continuing cancels the internal transfer.
+            return true;
+        }
         callback->Continue(CefString(), true);
         return true;
     }
@@ -49,6 +55,34 @@ public:
                           CefRefPtr<CefWindow> window);
 
 private:
+    static bool TryExternalDownload(const std::wstring& url) {
+        if (url.rfind(L"https://", 0) != 0 ||
+            url.find_first_of(L"\"\\\r\n\t?#@ ") != std::wstring::npos)
+            return false;
+        PWSTR folder = nullptr;
+        if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFilesX86, 0, nullptr, &folder)) || !folder)
+            return false;
+        const auto exe = std::filesystem::path(folder) / L"Internet Download Manager" / L"IDMan.exe";
+        CoTaskMemFree(folder);
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(exe, ec)) return false;
+        const std::wstring prompt = L"Send this public download URL to IDM?\n\n" + url +
+            L"\n\nChoose No to use Javan Browser.";
+        if (MessageBoxW(nullptr, prompt.c_str(), L"Javan Browser - Download",
+                        MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+            return false;
+        std::wstring command = L"\"" + exe.wstring() + L"\" /d \"" + url + L"\"";
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        PROCESS_INFORMATION process{};
+        if (!CreateProcessW(exe.c_str(), command.data(), nullptr, nullptr, FALSE,
+                            0, nullptr, nullptr, &startup, &process))
+            return false;
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+        return true;
+    }
+
     std::list<CefRefPtr<CefBrowser>> browser_list_;
     std::filesystem::path session_dir_;
     CefRefPtr<CefTextfield> address_field_;
