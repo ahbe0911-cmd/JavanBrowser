@@ -111,7 +111,7 @@ $("siteModal").onclick=event=>{if(event.target===$("siteModal"))closeModal()};
 $("siteSearch").addEventListener("input",render);
 document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{view=button.dataset.view;$("siteSearch").value="";render()}));
 $("backupBtn").onclick=()=>{
- const blob=new Blob([JSON.stringify({version:2,systems:sites,recent:recent},null,2)],{type:"application/json"});
+ const blob=new Blob([JSON.stringify({version:2,systems:sites},null,2)],{type:"application/json"});
  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="javan-browser-sites-backup.json";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);toast("فایل پشتیبان آماده شد.");
 };
 $("restoreBtn").onclick=()=>$("restoreFile").click();
@@ -121,12 +121,11 @@ $("restoreFile").onchange=event=>{
   try{const data=JSON.parse(String(reader.result||""));if(!Array.isArray(data.systems))throw new Error("invalid");
    const valid=data.systems.filter(s=>s&&typeof s.name==="string"&&normalizeUrl(s.url)).map(s=>Object.assign({},s,{url:normalizeUrl(s.url),favorite:!!s.favorite,icon:s.icon||"🌐"}));
    if(!confirm("پشتیبان شامل "+valid.length+" سامانه است. فهرست فعلی جایگزین شود؟"))return;
-   sites=valid;recent=Array.isArray(data.recent)?data.recent:[];persist();save("javan_recent_v2",recent);render();toast("پشتیبان بازیابی شد.");
+   sites=valid;recent=[];persist();save("javan_recent_v2",recent);render();toast("پشتیبان بازیابی شد.");
   }catch(_){toast("فایل پشتیبان معتبر نیست.")}event.target.value="";
  };reader.readAsText(file);
 };
 $("clearSessionBtn").onclick=()=>{
- if(!confirm("نشست مشتری پایان یابد و کوکی‌های آن پاک شوند؟"))return;
  if(window.javanBridge&&typeof window.javanBridge.clearCustomerSession==="function")window.javanBridge.clearCustomerSession();
  else toast("ارتباط با مرورگر برقرار نیست.");
 };

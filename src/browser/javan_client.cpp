@@ -1,7 +1,7 @@
 #include "browser/javan_client.h"
 #include "app/javan_app.h"
 #include "browser/downloads.h"
-#include "profiles/session_manager.h"
+#include "include/cef_task.h"
 
 #include "include/cef_app.h"
 #include "include/cef_values.h"
@@ -9,11 +9,34 @@
 
 namespace {
 int g_live_browser_count = 0;
-bool g_session_restart_pending = false;
+class StartCustomer final : public CefTask {
+public:
+    void Execute() override { JavanApp::OpenNewCustomerWindow(); }
+private:
+    IMPLEMENT_REFCOUNTING(StartCustomer);
+};
 }
 
-JavanClient::JavanClient(std::filesystem::path session_dir)
-    : session_dir_(std::move(session_dir)) {}
+void JavanClient::EndSession() {
+    CEF_REQUIRE_UI_THREAD();
+    if (ending_ || confirming_ || !window_ || browser_list_.empty()) return;
+    CefRefPtr<JavanClient> pin(this);
+    confirming_ = true;
+    const int result = MessageBoxW(window_->GetWindowHandle(),
+        L"همهٔ تب‌ها بسته شوند و نشست مشتری بعدی شروع شود؟\n"
+        L"فرم‌های ذخیره‌نشده و ورود به سایت‌ها در نشست جدید در دسترس نیستند.\n"
+        L"فایل‌های دانلودشده، کلیپ‌بورد و اطلاعات برنامه‌های دیگر باقی می‌مانند.",
+        L"پایان نشست مشتری", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_RTLREADING);
+    confirming_ = false;
+    if (result != IDYES || !window_ || browser_list_.empty()) return;
+    ending_ = true;
+    open_service = {};
+    title_changed = {};
+    window_->Hide();
+    const auto closing = browser_list_;
+    for (const auto& item : closing)
+        if (item->IsValid()) item->GetHost()->CloseBrowser(true);
+}
 
 void JavanClient::SetBrowserChrome(CefRefPtr<CefTextfield> address_field,
                                    CefRefPtr<CefWindow> window) {
@@ -63,15 +86,14 @@ void JavanClient::Activate(CefRefPtr<CefBrowser> browser, const CefString& title
 
 void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
-    if (g_session_restart_pending) g_session_restart_pending = false;
 
     browser_list_.push_back(browser);
     ++g_live_browser_count;
+    if (ending_) browser->GetHost()->CloseBrowser(true);
 }
 
 void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
-    CefRefPtr<CefRequestContext> context = browser->GetHost()->GetRequestContext();
     if (main_browser_ && main_browser_->IsSame(browser)) main_browser_ = nullptr;
     for (auto it = browser_list_.begin(); it != browser_list_.end(); ++it) {
         if ((*it)->IsSame(browser)) {
@@ -81,13 +103,16 @@ void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     }
     if (g_live_browser_count > 0) --g_live_browser_count;
     if (browser_list_.empty()) {
-        SessionManager::Instance().ClearAndScheduleDelete(context, session_dir_);
         address_field_ = nullptr;
         CefRefPtr<CefWindow> closing_window = window_;
         window_ = nullptr;
         if (closing_window) closing_window->Close();
     }
-    if (g_live_browser_count == 0 && !g_session_restart_pending) CefQuitMessageLoop();
+    if (g_live_browser_count == 0) {
+        // Leave the close callback before constructing the replacement context.
+        if (ending_ && CefPostTask(TID_UI, new StartCustomer())) return;
+        CefQuitMessageLoop();
+    }
 }
 
 bool JavanClient::CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url,
@@ -113,18 +138,7 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         return true;
     }
     if (message->GetName() == "javan_clear_customer_session") {
-        CefRefPtr<CefRequestContext> old_context = browser->GetHost()->GetRequestContext();
-        const std::filesystem::path old_dir = session_dir_;
-        if (!open_service) return true;
-        open_service = {};
-        title_changed = {};
-        g_session_restart_pending = true;
-        JavanApp::OpenNewCustomerWindow();
-        SessionManager::Instance().ClearAndScheduleDelete(old_context, old_dir);
-        const auto closing = browser_list_;
-        for (const auto& open_browser : closing) {
-            if (open_browser) open_browser->GetHost()->CloseBrowser(true);
-        }
+        EndSession();
         return true;
     }
     return false;

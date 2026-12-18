@@ -1,6 +1,5 @@
 #pragma once
 
-#include <filesystem>
 #include <list>
 #include <functional>
 #include "include/cef_client.h"
@@ -15,7 +14,8 @@ class JavanClient : public CefClient,
                     public CefDownloadHandler,
                     public CefDisplayHandler {
 public:
-    explicit JavanClient(std::filesystem::path session_dir = {});
+    JavanClient() = default;
+    void EndSession();
 
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
@@ -46,7 +46,8 @@ public:
 
 private:
     std::list<CefRefPtr<CefBrowser>> browser_list_;
-    std::filesystem::path session_dir_;
+    bool ending_ = false;
+    bool confirming_ = false;
     CefRefPtr<CefTextfield> address_field_;
     CefRefPtr<CefWindow> window_;
     CefRefPtr<CefBrowser> main_browser_;

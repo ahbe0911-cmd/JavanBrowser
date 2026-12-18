@@ -329,6 +329,7 @@ private:
         window->SetAccelerator(8, 'W', false, true, false, true);
         window->SetAccelerator(9, VK_TAB, true, true, false, true);
         window->SetAccelerator(10, VK_TAB, false, true, false, true);
+        window->SetAccelerator(12, VK_DELETE, true, true, false, true);
         window->SetAccelerator(11, 'L', false, true, false, true);
         for (int i = 0; i < 9; ++i)
             window->SetAccelerator(40 + i, '1' + i, false, true, false, true);
@@ -465,6 +466,7 @@ private:
             case 8: CloseTab(tabs_.active()); break;
             case 9:
             case 10: tabs_.cycle(id == 9); ShowTab(tabs_.active()); break;
+            case 12: client_->EndSession(); break;
             case 11: address_field_->RequestFocus(); address_field_->SelectAll(false); break;
             case 1: if (browser->CanGoBack()) browser->GoBack(); break;
             case 2: if (browser->CanGoForward()) browser->GoForward(); break;
@@ -506,10 +508,14 @@ private:
 
 void JavanApp::OpenNewCustomerWindow() {
     CEF_REQUIRE_UI_THREAD();
-    std::filesystem::path session_dir;
-    CefRefPtr<CefRequestContext> customer_context =
-        SessionManager::Instance().CreateCustomerContext(session_dir);
-    CefRefPtr<JavanClient> client(new JavanClient(session_dir));
+    auto customer_context = SessionManager::CreateCustomerContext();
+    if (!customer_context || customer_context->IsGlobal() || !customer_context->GetCachePath().empty()) {
+        MessageBoxW(nullptr, L"ایجاد نشست خصوصی ممکن نشد. مرورگر بسته می‌شود.",
+                    L"Javan Browser", MB_ICONERROR);
+        CefQuitMessageLoop();
+        return;
+    }
+    CefRefPtr<JavanClient> client(new JavanClient());
     CefBrowserSettings browser_settings;
     CefRefPtr<JavanBrowserViewDelegate> main_view_delegate =
         new JavanBrowserViewDelegate(false);
@@ -527,7 +533,7 @@ void JavanApp::OpenNewCustomerWindow() {
 
 void JavanApp::OnContextInitialized() {
     CEF_REQUIRE_UI_THREAD();
-    SessionManager::Instance().CleanupStaleSessions();
+    SessionManager::CleanupStaleSessions();
     OpenNewCustomerWindow();
 }
 

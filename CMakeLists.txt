@@ -9,6 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CEF_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/cef")
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CEF_ROOT}/cmake")
 
+set(USE_SANDBOX ON CACHE BOOL "Use the CEF sandbox bootstrap" FORCE)
 find_package(CEF REQUIRED)
 
 # Register the real CEF import library for Debug and Release.
@@ -36,7 +37,14 @@ set(JAVAN_SOURCES
     third_party/sqlite/sqlite3.c
 )
 
-add_executable(JavanBrowser WIN32 ${JAVAN_SOURCES})
+if(NOT USE_SANDBOX OR NOT EXISTS "${CEF_BINARY_DIR}/bootstrap.exe")
+    message(FATAL_ERROR "CEF Windows sandbox bootstrap is required")
+endif()
+add_library(JavanBrowser SHARED ${JAVAN_SOURCES})
+add_custom_command(TARGET JavanBrowser POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CEF_BINARY_DIR}/bootstrap.exe" "$<TARGET_FILE_DIR:JavanBrowser>/JavanBrowser.exe"
+    VERBATIM)
 
 target_include_directories(JavanBrowser PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -45,7 +53,7 @@ target_include_directories(JavanBrowser PRIVATE
 )
 
 # اعمال تنظیمات استاندارد ویندوز و Runtime Library منطبق با CEF
-SET_EXECUTABLE_TARGET_PROPERTIES(JavanBrowser)
+SET_LIBRARY_TARGET_PROPERTIES(JavanBrowser)
 target_compile_options(JavanBrowser PRIVATE /utf-8)
 add_dependencies(JavanBrowser libcef_dll_wrapper)
 
