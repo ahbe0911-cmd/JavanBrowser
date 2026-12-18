@@ -260,7 +260,7 @@ void JavanClient::SetActiveBrowser(CefRefPtr<CefBrowser> browser) {
 }
 
 bool JavanClient::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
-                               const CefString&, const CefString&, WindowOpenDisposition,
+                               const CefString&, const CefString&, CefLifeSpanHandler::WindowOpenDisposition,
                                bool, const CefPopupFeatures&, CefWindowInfo&,
                                CefRefPtr<CefClient>& client, CefBrowserSettings&,
                                CefRefPtr<CefDictionaryValue>&, bool*) {

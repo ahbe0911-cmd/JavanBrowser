@@ -53,7 +53,7 @@ public:
     void SetTabs(std::weak_ptr<TabManager> tabs) { tabs_ = tabs; }
     CefRefPtr<CefRequestContext> CustomerContext() const { return customer_context_; }
     bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
-                       const CefString&, const CefString&, WindowOpenDisposition,
+                       const CefString&, const CefString&, CefLifeSpanHandler::WindowOpenDisposition,
                        bool, const CefPopupFeatures&, CefWindowInfo&,
                        CefRefPtr<CefClient>& client, CefBrowserSettings&,
                        CefRefPtr<CefDictionaryValue>&, bool*) override;
