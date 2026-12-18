@@ -4,6 +4,7 @@
 
 #include <windows.h>
 #include "browser/downloads.h"
+#include "browser/tab_model.h"
 #include <algorithm>
 #include <filesystem>
 #include <functional>
@@ -229,6 +230,14 @@ public:
         workspace_layout->SetFlexForView(browser_view_, 1);
         workspace_layout->SetFlexForView(sidebar_browser_view_, 0);
 
+        BuildStrip(window);
+        tabs_.append({browser_view_, {}, {}});
+        client_->open_service = [this](const std::string& url) { OpenService(url); };
+        client_->title_changed = [this](CefRefPtr<CefBrowser> browser, const CefString& title) {
+            UpdateTitle(browser, title);
+        };
+        root_panel_->AddChildView(strip_);
+        root_layout->SetFlexForView(strip_, 0);
         root_panel_->AddChildView(toolbar_panel_);
         root_panel_->AddChildView(workspace_panel_);
         root_layout->SetFlexForView(toolbar_panel_, 0);
@@ -236,6 +245,7 @@ public:
         window->AddChildView(root_panel_);
         window->SetTitle("Javan Browser");
         client_->SetBrowserChrome(address_field_, window);
+        ShowTab(0);
         window->Show();
         window->Maximize();
         browser_view_->RequestFocus();
@@ -243,6 +253,8 @@ public:
 
     void OnWindowDestroyed(CefRefPtr<CefWindow> window) override {
         if (client_) client_->SetBrowserChrome(nullptr, nullptr);
+        tabs_.clear();
+        strip_ = nullptr;
         address_field_ = nullptr;
         browser_view_ = nullptr;
         sidebar_browser_view_ = nullptr;
@@ -253,15 +265,23 @@ public:
     }
 
     bool CanClose(CefRefPtr<CefWindow> window) override {
-        CefRefPtr<CefBrowser> main_browser =
-            browser_view_ ? browser_view_->GetBrowser() : nullptr;
-        CefRefPtr<CefBrowser> sidebar_browser =
-            sidebar_browser_view_ ? sidebar_browser_view_->GetBrowser() : nullptr;
-        const bool main_can_close =
-            !main_browser || main_browser->GetHost()->TryCloseBrowser();
-        const bool sidebar_can_close =
-            !sidebar_browser || sidebar_browser->GetHost()->TryCloseBrowser();
-        return main_can_close && sidebar_can_close;
+        // Ask each content view before closing the persistent sidebar.
+        std::vector<CefRefPtr<CefBrowser>> closing;
+        for (size_t i = 0; i < tabs_.count(); ++i) {
+            auto browser = tabs_[i].view->GetBrowser();
+            if (browser) closing.push_back(browser);
+        }
+        bool ready = true;
+        for (const auto& browser : closing)
+            if (browser->IsValid() && !browser->GetHost()->TryCloseBrowser()) ready = false;
+        if (!ready) return false;
+        auto sidebar = sidebar_browser_view_ ? sidebar_browser_view_->GetBrowser() : nullptr;
+        return !sidebar || sidebar->GetHost()->TryCloseBrowser();
+    }
+
+    bool OnAccelerator(CefRefPtr<CefWindow>, int command_id) override {
+        HandleToolbarButton(command_id);
+        return true;
     }
 
     CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override {
@@ -281,11 +301,171 @@ private:
         return button;
     }
 
+    struct Tab {
+        CefRefPtr<CefBrowserView> view;
+        CefString title;
+        std::string shortcut;
+    };
+
+    void BuildStrip(CefRefPtr<CefWindow> window) {
+        strip_ = CefPanel::CreatePanel(nullptr);
+        CefBoxLayoutSettings settings;
+        settings.horizontal = 1;
+        settings.between_child_spacing = 4;
+        auto layout = strip_->SetToBoxLayout(settings);
+        strip_->SetBackgroundColor(0xFF0B1426);
+        strip_->AddChildView(CreateToolbarButton(9, "‹", "تب قبلی  Ctrl+Shift+Tab"));
+        for (int i = 0; i < 5; ++i) {
+            labels_[i] = CreateToolbarButton(20 + i, "تب جدید", "تب جدید");
+            closes_[i] = CreateToolbarButton(30 + i, "×", "بستن تب");
+            closes_[i]->SetMinimumSize(CefSize(28, 34));
+            strip_->AddChildView(labels_[i]);
+            layout->SetFlexForView(labels_[i], 1);
+            strip_->AddChildView(closes_[i]);
+        }
+        strip_->AddChildView(CreateToolbarButton(10, "›", "تب بعدی  Ctrl+Tab"));
+        strip_->AddChildView(CreateToolbarButton(7, "＋", "تب جدید  Ctrl+T"));
+        window->SetAccelerator(7, 'T', false, true, false, true);
+        window->SetAccelerator(8, 'W', false, true, false, true);
+        window->SetAccelerator(9, VK_TAB, true, true, false, true);
+        window->SetAccelerator(10, VK_TAB, false, true, false, true);
+        window->SetAccelerator(11, 'L', false, true, false, true);
+        for (int i = 0; i < 9; ++i)
+            window->SetAccelerator(40 + i, '1' + i, false, true, false, true);
+    }
+
+    void RefreshStrip() {
+        for (size_t slot = 0; slot < tabs_.slots; ++slot) {
+            const size_t pos = tabs_.first() + slot;
+            auto label = labels_[slot];
+            auto close = closes_[slot];
+            label->SetVisible(pos < tabs_.count());
+            close->SetVisible(pos < tabs_.count());
+            if (pos >= tabs_.count()) continue;
+            const auto& tab = tabs_[pos];
+            std::wstring title = tab.title.empty() ? L"تب جدید" : tab.title.ToWString();
+            label->SetTooltipText(title);
+            close->SetTooltipText(L"بستن " + title);
+            if (title.size() > 18) {
+                title.resize(17);
+                if (title.back() >= 0xD800 && title.back() <= 0xDBFF) title.pop_back();
+                title += L"…";
+            }
+            label->SetText(std::to_wstring(pos + 1) + L"  " + title);
+            const auto color = pos == tabs_.active() ? 0xFF245980 : 0xFF182740;
+            label->SetBackgroundColor(color);
+            close->SetBackgroundColor(color);
+        }
+        strip_->Layout();
+    }
+
+    void ShowTab(size_t index) {
+        if (!tabs_.select(index)) return;
+        auto& tab = tabs_[index];
+        browser_view_ = tab.view;
+        for (size_t i = 0; i < tabs_.count(); ++i)
+            tabs_[i].view->SetVisible(i == index);
+        client_->Activate(browser_view_->GetBrowser(), tab.title);
+        RefreshStrip();
+        root_panel_->Layout();
+        workspace_panel_->Layout();
+        browser_view_->RequestFocus();
+    }
+
+    void AddTab(const std::string& url) {
+        if (!browser_view_ || !browser_view_->GetBrowser()) return;
+        auto context = browser_view_->GetBrowser()->GetHost()->GetRequestContext();
+        CefBrowserSettings settings;
+        auto view = CefBrowserView::CreateBrowserView(client_, url, settings, nullptr,
+            context, new JavanBrowserViewDelegate(false));
+        if (!view) return;
+        tabs_.append({view, {}, url});
+        workspace_panel_->AddChildViewAt(view, static_cast<int>(tabs_.count() - 1));
+        ShowTab(tabs_.active());
+    }
+
+    void OpenService(const std::string& url) {
+        // A shortcut remains associated only while the tab is on its origin.
+        for (size_t i = 0; i < tabs_.count(); ++i) {
+            if (tabs_[i].shortcut != url) continue;
+            auto browser = tabs_[i].view->GetBrowser();
+            if (!browser || !browser->GetMainFrame()) continue;
+            const auto current = browser->GetMainFrame()->GetURL().ToString();
+            if (current == url || (IsMessenger(url) && current.rfind(url, 0) == 0)) {
+                ShowTab(i);
+                return;
+            }
+        }
+        auto browser = browser_view_->GetBrowser();
+        if (browser && JavanApp::IsDashboard(browser->GetMainFrame())) {
+            tabs_[tabs_.active()].shortcut = url;
+            browser->GetMainFrame()->LoadURL(url);
+            browser_view_->RequestFocus();
+        } else {
+            AddTab(url);
+        }
+    }
+
+    static bool IsMessenger(const std::string& url) {
+        return url == "https://web.rubika.ir/" || url == "https://web.shad.ir/" ||
+               url == "https://web.eitaa.com/";
+    }
+
+    void CloseTab(size_t index) {
+        if (index >= tabs_.count()) return;
+        auto view = tabs_[index].view;
+        auto browser = view->GetBrowser();
+        if (!browser) return;
+        if (tabs_.count() == 1) {
+            auto window = root_panel_->GetWindow();
+            if (window) window->Close();
+            return;
+        }
+        if (!JavanApp::IsDashboard(browser->GetMainFrame()) &&
+            MessageBoxW(browser->GetHost()->GetWindowHandle(),
+                L"تب بسته شود؟ تغییرات ذخیره‌نشده ممکن است از دست برود.",
+                L"Javan Browser", MB_YESNO | MB_DEFBUTTON2 | MB_RTLREADING) != IDYES)
+            return;
+        if (!client_ || index >= tabs_.count() || tabs_[index].view.get() != view.get()) return;
+        // Detach first so closing a tab cannot request closing the entire window.
+        tabs_.erase(index);
+        workspace_panel_->RemoveChildView(view);
+        ShowTab(tabs_.active());
+        if (browser->IsValid()) browser->GetHost()->CloseBrowser(true);
+    }
+
+    void UpdateTitle(CefRefPtr<CefBrowser> browser, const CefString& title) {
+        for (size_t i = 0; i < tabs_.count(); ++i) {
+            auto candidate = tabs_[i].view->GetBrowser();
+            if (!candidate || !candidate->IsSame(browser)) continue;
+            tabs_[i].title = JavanApp::IsDashboard(browser->GetMainFrame()) ?
+                CefString("تب جدید") : title;
+            RefreshStrip();
+            return;
+        }
+    }
+
+    TabModel<Tab> tabs_;
+    CefRefPtr<CefPanel> strip_;
+    CefRefPtr<CefLabelButton> labels_[5];
+    CefRefPtr<CefLabelButton> closes_[5];
+
     void HandleToolbarButton(int id) {
         CEF_REQUIRE_UI_THREAD();
         CefRefPtr<CefBrowser> browser = browser_view_ ? browser_view_->GetBrowser() : nullptr;
         if (!browser) return;
+        if (id >= 20 && id < 25) { ShowTab(tabs_.first() + id - 20); return; }
+        if (id >= 30 && id < 35) { CloseTab(tabs_.first() + id - 30); return; }
+        if (id >= 40 && id <= 48) {
+            ShowTab(id == 48 ? tabs_.count() - 1 : static_cast<size_t>(id - 40));
+            return;
+        }
         switch (id) {
+            case 7: AddTab(GetDashboardUrl()); break;
+            case 8: CloseTab(tabs_.active()); break;
+            case 9:
+            case 10: tabs_.cycle(id == 9); ShowTab(tabs_.active()); break;
+            case 11: address_field_->RequestFocus(); address_field_->SelectAll(false); break;
             case 1: if (browser->CanGoBack()) browser->GoBack(); break;
             case 2: if (browser->CanGoForward()) browser->GoForward(); break;
             case 3: browser->Reload(); break;

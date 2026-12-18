@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <list>
+#include <functional>
 #include "include/cef_client.h"
 #include "include/cef_download_handler.h"
 #include "include/cef_display_handler.h"
@@ -36,6 +37,10 @@ public:
     void OnTitleChange(CefRefPtr<CefBrowser> browser,
                        const CefString& title) override;
 
+    // Connected only for the lifetime of the owning Views window.
+    std::function<void(const std::string&)> open_service;
+    std::function<void(CefRefPtr<CefBrowser>, const CefString&)> title_changed;
+    void Activate(CefRefPtr<CefBrowser> browser, const CefString& title);
     void SetBrowserChrome(CefRefPtr<CefTextfield> address_field,
                           CefRefPtr<CefWindow> window);
 

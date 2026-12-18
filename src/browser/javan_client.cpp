@@ -20,6 +20,11 @@ void JavanClient::SetBrowserChrome(CefRefPtr<CefTextfield> address_field,
     CEF_REQUIRE_UI_THREAD();
     address_field_ = address_field;
     window_ = window;
+    if (!window) {
+        open_service = {};
+        title_changed = {};
+        main_browser_ = nullptr;
+    }
 }
 
 void JavanClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
@@ -39,22 +44,27 @@ void JavanClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
 void JavanClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
                                 const CefString& title) {
     CEF_REQUIRE_UI_THREAD();
+    if (title_changed) title_changed(browser, title);
     if (main_browser_ && browser && browser->IsSame(main_browser_) && window_) {
-        const std::string page_title = title.ToString();
-        if (page_title.empty()) {
-            window_->SetTitle("Javan Browser");
-        } else if (page_title.rfind("Javan Browser", 0) == 0) {
-            window_->SetTitle(page_title);
-        } else {
-            window_->SetTitle(page_title + " — Javan Browser");
-        }
+        window_->SetTitle(title.empty() ? "Javan Browser" : title.ToString() + " — Javan Browser");
+    }
+}
+
+void JavanClient::Activate(CefRefPtr<CefBrowser> browser, const CefString& title) {
+    CEF_REQUIRE_UI_THREAD();
+    main_browser_ = browser;
+    if (address_field_) address_field_->SetText("");
+    if (window_) window_->SetTitle(title.empty() ? "Javan Browser" : title.ToString() + " — Javan Browser");
+    if (browser) {
+        auto frame = browser->GetMainFrame();
+        if (frame) OnAddressChange(browser, frame, frame->GetURL());
     }
 }
 
 void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
     if (g_session_restart_pending) g_session_restart_pending = false;
-    if (!main_browser_) main_browser_ = browser;
+
     browser_list_.push_back(browser);
     ++g_live_browser_count;
 }
@@ -99,15 +109,15 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         const std::string target = arguments->GetString(0).ToString();
         const bool is_http = target.rfind("https://", 0) == 0 ||
                              target.rfind("http://", 0) == 0;
-        if (is_http && main_browser_ && main_browser_->GetMainFrame()) {
-            main_browser_->GetHost()->SetFocus(true);
-            main_browser_->GetMainFrame()->LoadURL(target);
-        }
+        if (is_http && open_service) open_service(target);
         return true;
     }
     if (message->GetName() == "javan_clear_customer_session") {
         CefRefPtr<CefRequestContext> old_context = browser->GetHost()->GetRequestContext();
         const std::filesystem::path old_dir = session_dir_;
+        if (!open_service) return true;
+        open_service = {};
+        title_changed = {};
         g_session_restart_pending = true;
         JavanApp::OpenNewCustomerWindow();
         SessionManager::Instance().ClearAndScheduleDelete(old_context, old_dir);

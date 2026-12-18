@@ -1,8 +1,8 @@
-name: Build & Release Javan Browser v1.3.0 (Windows x64)
+name: Build & Release Javan Browser v1.4.0 (Windows x64)
 
 on:
   push:
-    branches: [ "main", "feature/javan-1.3" ]
+    branches: [ "main", "feature/javan-1.4-tabs" ]
     tags: [ "v*" ]
   workflow_dispatch:
 
@@ -73,6 +73,14 @@ jobs:
         with:
           arch: x64
 
+      - name: Test tab selection, closing and overflow
+        shell: pwsh
+        run: |
+          cl.exe /nologo /EHsc /std:c++20 /W4 /WX /Isrc tests/tab_model_test.cpp /Fe:tab-tests.exe
+          if ($LASTEXITCODE -ne 0) { throw "Tab test compilation failed" }
+          .\tab-tests.exe
+          if ($LASTEXITCODE -ne 0) { throw "Tab tests failed" }
+
       - name: Configure with CMake & Ninja
         run: cmake -G "Ninja" -B build -DCMAKE_BUILD_TYPE=Release
 
@@ -92,7 +100,7 @@ jobs:
           Copy-Item -Path "build/*.dat" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/locales" -Destination "dist/JavanBrowser/locales" -Recurse
           Copy-Item -Path "build/ui" -Destination "dist/JavanBrowser/ui" -Recurse
-          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.3.0-Windows-x64.zip" -Force
+          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.4.0-Windows-x64.zip" -Force
 
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh
@@ -105,28 +113,28 @@ jobs:
       - name: Verify release files
         shell: pwsh
         run: |
-          if (-not (Test-Path "release/JavanBrowser-v1.3.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
-          if (-not (Test-Path "release/JavanBrowser-Setup-v1.3.0.exe")) { throw "Installer EXE missing." }
+          if (-not (Test-Path "release/JavanBrowser-v1.4.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
+          if (-not (Test-Path "release/JavanBrowser-Setup-v1.4.0.exe")) { throw "Installer EXE missing." }
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: JavanBrowser-v1.3.0-Windows-x64
+          name: JavanBrowser-v1.4.0-Windows-x64
           path: |
-            release/JavanBrowser-v1.3.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.3.0.exe
+            release/JavanBrowser-v1.4.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.4.0.exe
           if-no-files-found: error
           retention-days: 90
 
       - name: Publish public Windows download release
-        if: github.ref == 'refs/tags/v1.3.0'
+        if: github.ref == 'refs/tags/v1.4.0'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0
+          tag_name: v1.4.0
           target_commitish: ${{ github.sha }}
-          name: Javan Browser v1.3.0
+          name: Javan Browser v1.4.0
           files: |
-            release/JavanBrowser-v1.3.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.3.0.exe
+            release/JavanBrowser-v1.4.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.4.0.exe
           generate_release_notes: true
           fail_on_unmatched_files: true
