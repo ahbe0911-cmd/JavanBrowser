@@ -351,8 +351,10 @@ void JavanApp::OnContextInitialized() {
 void JavanApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
                                 CefRefPtr<CefFrame> frame,
                                 CefRefPtr<CefV8Context> context) {
+    if (!frame || !frame->IsMain()) return;
     const std::string url = frame->GetURL().ToString();
-    if (url.rfind("file:///", 0) != 0) return;
+    // Expose native commands only to the bundled dashboard and sidebar.
+    if (url != GetDashboardUrl() && url != GetSidebarUrl()) return;
     CefRefPtr<CefV8Value> global = context->GetGlobal();
     CefRefPtr<CefV8Value> bridge = CefV8Value::CreateObject(nullptr, nullptr);
     CefRefPtr<CefV8Handler> handler = new JavanV8Handler(browser);
