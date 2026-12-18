@@ -29,6 +29,8 @@ set(JAVAN_SOURCES
     src/app/main.cpp
     src/app/javan_app.h
     src/app/javan_app.cpp
+    src/browser/tab_manager.h
+    src/browser/tab_manager.cpp
     src/browser/javan_client.h
     src/browser/javan_client.cpp
     src/profiles/session_manager.h

@@ -1,3 +1,4 @@
+#include "browser/tab_manager.h"
 #include "browser/javan_client.h"
 #include "app/javan_app.h"
 #include "profiles/session_manager.h"
@@ -39,6 +40,7 @@ void JavanClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
 void JavanClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
                                 const CefString& title) {
     CEF_REQUIRE_UI_THREAD();
+    if (auto tabs = tabs_.lock()) tabs->Title(browser->GetIdentifier(), title);
     if (main_browser_ && browser && browser->IsSame(main_browser_) && window_) {
         const std::string page_title = title.ToString();
         if (page_title.empty()) {
@@ -54,7 +56,7 @@ void JavanClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
 void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
     if (g_session_restart_pending) g_session_restart_pending = false;
-    if (!main_browser_) main_browser_ = browser;
+
     browser_list_.push_back(browser);
     ++g_live_browser_count;
 }
@@ -62,6 +64,7 @@ void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
 void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
     if (main_browser_ && main_browser_->IsSame(browser)) main_browser_ = nullptr;
+    if (auto tabs = tabs_.lock()) tabs->Closed(browser->GetIdentifier());
     for (auto it = browser_list_.begin(); it != browser_list_.end(); ++it) {
         if ((*it)->IsSame(browser)) {
             browser_list_.erase(it);
@@ -112,5 +115,26 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         }
         return true;
     }
+    return false;
+}
+
+void JavanClient::SetActiveBrowser(CefRefPtr<CefBrowser> browser) {
+    main_browser_ = browser;
+    if (!browser) return;
+    auto frame = browser->GetMainFrame();
+    if (frame) OnAddressChange(browser, frame, frame->GetURL());
+    if (window_) window_->SetTitle("Javan Browser");
+}
+
+bool JavanClient::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
+                               const CefString&, const CefString&, WindowOpenDisposition,
+                               bool, const CefPopupFeatures&, CefWindowInfo&,
+                               CefRefPtr<CefClient>& client, CefBrowserSettings&,
+                               CefRefPtr<CefDictionaryValue>&, bool*) {
+    CEF_REQUIRE_UI_THREAD();
+    if (session_closing_ || tabs_.expired() || !customer_context_ ||
+        !browser->GetHost()->GetRequestContext()->IsSame(customer_context_)) return true;
+    // Keep Chromium's opener, POST body and JS window handle intact.
+    client = this;
     return false;
 }

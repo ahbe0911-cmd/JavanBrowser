@@ -2,6 +2,8 @@
 
 #include <filesystem>
 #include <list>
+#include <memory>
+class TabManager;
 #include <windows.h>
 #include <shlobj.h>
 #include "include/cef_client.h"
@@ -42,6 +44,14 @@ public:
                                   CefRefPtr<CefFrame> frame,
                                   CefProcessId source_process,
                                   CefRefPtr<CefProcessMessage> message) override;
+    void SetActiveBrowser(CefRefPtr<CefBrowser> browser);
+    void SetTabs(std::weak_ptr<TabManager> tabs) { tabs_ = tabs; }
+    CefRefPtr<CefRequestContext> CustomerContext() const { return customer_context_; }
+    bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
+                       const CefString&, const CefString&, WindowOpenDisposition,
+                       bool, const CefPopupFeatures&, CefWindowInfo&,
+                       CefRefPtr<CefClient>& client, CefBrowserSettings&,
+                       CefRefPtr<CefDictionaryValue>&, bool*) override;
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
     void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
 
@@ -84,6 +94,7 @@ private:
     }
 
     CefRefPtr<CefRequestContext> customer_context_;
+    std::weak_ptr<TabManager> tabs_;
     bool session_closing_ = false;
     std::list<CefRefPtr<CefBrowser>> browser_list_;
     std::filesystem::path session_dir_;

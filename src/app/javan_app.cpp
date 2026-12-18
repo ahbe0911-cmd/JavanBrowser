@@ -1,3 +1,4 @@
+#include "browser/tab_manager.h"
 #include "app/javan_app.h"
 #include "browser/javan_client.h"
 #include "profiles/session_manager.h"
@@ -138,9 +139,37 @@ private:
     IMPLEMENT_REFCOUNTING(AddressTextfieldHandler);
 };
 
+class PdfSave final : public CefRunFileDialogCallback, public CefPdfPrintCallback {
+public:
+    explicit PdfSave(CefRefPtr<CefBrowser> browser) : browser_(browser) {}
+    void OnFileDialogDismissed(const std::vector<CefString>& paths) override {
+        if (paths.empty() || !browser_->IsValid()) return;
+        const auto path = paths.front().ToWString();
+        if (_wcsicmp(std::filesystem::path(path).extension().c_str(), L".pdf") != 0) {
+            MessageBoxW(nullptr, L"پسوند فایل باید PDF باشد.", L"Javan Browser", MB_ICONWARNING);
+            return;
+        }
+        browser_->GetHost()->PrintToPDF(path, CefPdfPrintSettings(), this);
+    }
+    void OnPdfPrintFinished(const CefString&, bool ok) override {
+        if (!ok) MessageBoxW(nullptr, L"ذخیره فایل PDF انجام نشد.", L"Javan Browser", MB_ICONERROR);
+    }
+private:
+    CefRefPtr<CefBrowser> browser_;
+    IMPLEMENT_REFCOUNTING(PdfSave);
+};
+
 class JavanBrowserViewDelegate : public CefBrowserViewDelegate {
 public:
-    explicit JavanBrowserViewDelegate(bool sidebar = false) : sidebar_(sidebar) {}
+    explicit JavanBrowserViewDelegate(bool sidebar, std::weak_ptr<TabManager> tabs = {})
+        : sidebar_(sidebar), tabs_(tabs) {}
+    bool OnPopupBrowserViewCreated(CefRefPtr<CefBrowserView>,
+                                   CefRefPtr<CefBrowserView> popup, bool devtools) override {
+        if (devtools) return false;
+        if (auto tabs = tabs_.lock()) tabs->Add(popup);
+        else if (auto browser = popup->GetBrowser()) browser->GetHost()->CloseBrowser(true);
+        return true;
+    }
 
     cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
     cef_chrome_toolbar_type_t GetChromeToolbarType(CefRefPtr<CefBrowserView> browser_view) override {
@@ -155,17 +184,14 @@ public:
 
 private:
     bool sidebar_;
+    std::weak_ptr<TabManager> tabs_;
     IMPLEMENT_REFCOUNTING(JavanBrowserViewDelegate);
 };
 
 class JavanWindowDelegate : public CefWindowDelegate {
 public:
-    JavanWindowDelegate(CefRefPtr<CefBrowserView> browser_view,
-                        CefRefPtr<CefBrowserView> sidebar_browser_view,
-                        CefRefPtr<JavanClient> client)
-        : browser_view_(browser_view),
-          sidebar_browser_view_(sidebar_browser_view),
-          client_(client) {
+    JavanWindowDelegate(CefRefPtr<CefBrowserView> sidebar, CefRefPtr<JavanClient> client)
+        : sidebar_browser_view_(sidebar), client_(client) {
         button_handler_ = new ToolbarButtonHandler(
             [this](int id) { HandleToolbarButton(id); });
         address_handler_ = new AddressTextfieldHandler(
@@ -223,9 +249,18 @@ public:
         toolbar_panel_->AddChildView(CreateToolbarButton(6, "چاپ", "چاپ صفحه جاری"));
         toolbar_layout->SetFlexForView(address_field_, 1);
 
-        workspace_panel_->AddChildView(browser_view_);
+        toolbar_panel_->AddChildView(CreateToolbarButton(7, "PDF", "ذخیره صفحه به صورت PDF"));
+        window->SetAccelerator(6, 'P', false, true, false, true);
+        auto bar = CefPanel::CreatePanel(nullptr);
+        bar->SetToBoxLayout(toolbar_settings);
+        bar->AddChildView(CreateToolbarButton(8, "+", "برگه جدید"));
+        bar->AddChildView(CreateToolbarButton(9, "×", "بستن برگه جاری"));
+        root_panel_->AddChildView(bar);
+        root_layout->SetFlexForView(bar, 0);
+        tabs_ = std::make_shared<TabManager>(workspace_panel_, bar, button_handler_, client_);
+        client_->SetTabs(tabs_);
         workspace_panel_->AddChildView(sidebar_browser_view_);
-        workspace_layout->SetFlexForView(browser_view_, 1);
+
         workspace_layout->SetFlexForView(sidebar_browser_view_, 0);
 
         root_panel_->AddChildView(toolbar_panel_);
@@ -235,15 +270,16 @@ public:
         window->AddChildView(root_panel_);
         window->SetTitle("Javan Browser");
         client_->SetBrowserChrome(address_field_, window);
+        NewTab();
         window->Show();
         window->Maximize();
-        browser_view_->RequestFocus();
+        if (auto active = tabs_->Active()) active->GetHost()->SetFocus(true);
     }
 
     void OnWindowDestroyed(CefRefPtr<CefWindow> window) override {
         if (client_) client_->SetBrowserChrome(nullptr, nullptr);
         address_field_ = nullptr;
-        browser_view_ = nullptr;
+        tabs_.reset();
         sidebar_browser_view_ = nullptr;
         root_panel_ = nullptr;
         workspace_panel_ = nullptr;
@@ -252,15 +288,15 @@ public:
     }
 
     bool CanClose(CefRefPtr<CefWindow> window) override {
-        CefRefPtr<CefBrowser> main_browser =
-            browser_view_ ? browser_view_->GetBrowser() : nullptr;
-        CefRefPtr<CefBrowser> sidebar_browser =
-            sidebar_browser_view_ ? sidebar_browser_view_->GetBrowser() : nullptr;
-        const bool main_can_close =
-            !main_browser || main_browser->GetHost()->TryCloseBrowser();
-        const bool sidebar_can_close =
-            !sidebar_browser || sidebar_browser->GetHost()->TryCloseBrowser();
-        return main_can_close && sidebar_can_close;
+        if (tabs_ && !tabs_->CanClose()) return false;
+        auto sidebar = sidebar_browser_view_ ? sidebar_browser_view_->GetBrowser() : nullptr;
+        return !sidebar || sidebar->GetHost()->TryCloseBrowser();
+    }
+
+    bool OnAccelerator(CefRefPtr<CefWindow>, int command_id) override {
+        if (command_id != 6 || !tabs_) return false;
+        HandleToolbarButton(command_id);
+        return true;
     }
 
     CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override {
@@ -282,7 +318,11 @@ private:
 
     void HandleToolbarButton(int id) {
         CEF_REQUIRE_UI_THREAD();
-        CefRefPtr<CefBrowser> browser = browser_view_ ? browser_view_->GetBrowser() : nullptr;
+        if (!tabs_) return;
+        if (id >= 1000) { tabs_->Select(id - 1000); return; }
+        if (id == 8) { NewTab(); return; }
+        if (id == 9) { tabs_->CloseActive(); return; }
+        auto browser = tabs_->Active();
         if (!browser) return;
         switch (id) {
             case 1: if (browser->CanGoBack()) browser->GoBack(); break;
@@ -291,20 +331,31 @@ private:
             case 4: browser->GetMainFrame()->LoadURL(GetDashboardUrl()); break;
             case 5: Navigate(address_field_->GetText()); break;
             case 6: browser->GetHost()->Print(); break;
+            case 7:
+                browser->GetHost()->RunFileDialog(FILE_DIALOG_SAVE, "ذخیره PDF",
+                    "Javan.pdf", {".pdf"}, new PdfSave(browser));
+                break;
             default: break;
         }
     }
 
     void Navigate(const CefString& input) {
         CEF_REQUIRE_UI_THREAD();
-        if (!browser_view_ || !address_field_) return;
+        if (!tabs_ || !address_field_) return;
         const std::string url = NormalizeAddress(input.ToString());
         if (url.empty()) return;
-        CefRefPtr<CefBrowser> browser = browser_view_->GetBrowser();
+        CefRefPtr<CefBrowser> browser = tabs_->Active();
         if (browser && browser->GetMainFrame()) browser->GetMainFrame()->LoadURL(url);
     }
 
-    CefRefPtr<CefBrowserView> browser_view_;
+    void NewTab() {
+        if (!client_->CustomerContext()) return;
+        tabs_->Add(CefBrowserView::CreateBrowserView(client_, GetDashboardUrl(),
+            CefBrowserSettings(), nullptr, client_->CustomerContext(),
+            new JavanBrowserViewDelegate(false, tabs_)));
+    }
+
+    std::shared_ptr<TabManager> tabs_;
     CefRefPtr<CefBrowserView> sidebar_browser_view_;
     CefRefPtr<JavanClient> client_;
     CefRefPtr<CefPanel> root_panel_;
@@ -334,18 +385,13 @@ void JavanApp::OpenNewCustomerWindow() {
         SessionManager::Instance().CreateCustomerContext(session_dir);
     CefRefPtr<JavanClient> client(new JavanClient(session_dir, customer_context));
     CefBrowserSettings browser_settings;
-    CefRefPtr<JavanBrowserViewDelegate> main_view_delegate =
-        new JavanBrowserViewDelegate(false);
     CefRefPtr<JavanBrowserViewDelegate> sidebar_view_delegate =
         new JavanBrowserViewDelegate(true);
-    CefRefPtr<CefBrowserView> browser_view = CefBrowserView::CreateBrowserView(
-        client, GetDashboardUrl(), browser_settings, nullptr, customer_context,
-        main_view_delegate);
     CefRefPtr<CefBrowserView> sidebar_browser_view = CefBrowserView::CreateBrowserView(
         client, GetSidebarUrl(), browser_settings, nullptr, CefRequestContext::GetGlobalContext(),
         sidebar_view_delegate);
     CefWindow::CreateTopLevelWindow(
-        new JavanWindowDelegate(browser_view, sidebar_browser_view, client));
+        new JavanWindowDelegate(sidebar_browser_view, client));
 }
 
 void JavanApp::OnContextInitialized() {
