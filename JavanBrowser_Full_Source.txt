@@ -1,0 +1,920 @@
+Source snapshot 582e2a846ac15eacaef42a4b42aff4e3e3f3690e
+
+===== FILE: .github/workflows/build-windows.yml =====
+name: Build & Release Javan Browser v1.2.0 (Windows x64)
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+concurrency:
+  group: javan-browser-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Latest Stable CEF (Windows x64)
+        shell: pwsh
+        run: |
+          $index = Invoke-RestMethod -Uri "https://cef-builds.spotifycdn.com/index.json"
+          $latest = $index.windows64.versions | Where-Object { $_.channel -eq "stable" } | Select-Object -First 1
+          $standardFile = $latest.files | Where-Object { $_.type -eq "standard" } | Select-Object -First 1
+          if (-not $standardFile) { throw "Stable CEF Windows x64 package was not found." }
+          $downloadUrl = "https://cef-builds.spotifycdn.com/$($standardFile.name)"
+          Write-Host "Downloading CEF: $downloadUrl"
+          Invoke-WebRequest -Uri $downloadUrl -OutFile "cef.tar.bz2"
+          7z x cef.tar.bz2 -y
+          7z x cef.tar -y
+          $extractedDir = Get-ChildItem -Directory -Filter "cef_binary_*" | Select-Object -First 1
+          if (-not $extractedDir) { throw "CEF extraction failed." }
+          Rename-Item -Path $extractedDir.FullName -NewName "cef"
+          Remove-Item cef.tar.bz2, cef.tar
+
+      - name: Download and bundle Vazirmatn font
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:TEMP "vazirmatn-v33.003.zip"
+          $extract = Join-Path $env:TEMP "vazirmatn-v33.003"
+          New-Item -ItemType Directory -Force -Path "ui/assets/fonts" | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip" -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $fontFiles = Get-ChildItem -Path $extract -Recurse -File
+          $webFont = $fontFiles | Where-Object { $_.Name -eq "Vazirmatn[wght].woff2" } | Select-Object -First 1
+          $regularFont = $fontFiles | Where-Object { $_.Name -eq "Vazirmatn-Regular.ttf" } | Select-Object -First 1
+          $license = $fontFiles | Where-Object { $_.Name -eq "OFL.txt" } | Select-Object -First 1
+          if (-not $webFont) { throw "Vazirmatn variable WOFF2 font was not found in the official archive." }
+          Copy-Item -LiteralPath $webFont.FullName -Destination "ui/assets/fonts/Vazirmatn.woff2" -Force
+          if ($regularFont) { Copy-Item -LiteralPath $regularFont.FullName -Destination "ui/assets/fonts/Vazirmatn-Regular.ttf" -Force }
+          if ($license) { Copy-Item -LiteralPath $license.FullName -Destination "ui/assets/fonts/OFL.txt" -Force }
+          Remove-Item $archive -Force
+          Remove-Item $extract -Recurse -Force
+
+      - name: Download SQLite Amalgamation
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path third_party/sqlite
+          Invoke-WebRequest -Uri "https://www.sqlite.org/2024/sqlite-amalgamation-3470200.zip" -OutFile "sqlite.zip"
+          Expand-Archive -Path "sqlite.zip" -DestinationPath "sqlite_tmp" -Force
+          $sqliteDir = Get-ChildItem -Directory -Path "sqlite_tmp" | Select-Object -First 1
+          Copy-Item -Path "$($sqliteDir.FullName)/sqlite3.c" -Destination "third_party/sqlite/"
+          Copy-Item -Path "$($sqliteDir.FullName)/sqlite3.h" -Destination "third_party/sqlite/"
+          Remove-Item sqlite.zip
+          Remove-Item sqlite_tmp -Recurse -Force
+
+      - name: Setup MSVC Developer Environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure with CMake & Ninja
+        run: cmake -G "Ninja" -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build JavanBrowser.exe
+        run: cmake --build build --config Release --target JavanBrowser
+
+      - name: Stage Distribution Files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/JavanBrowser
+          New-Item -ItemType Directory -Force -Path release
+          Copy-Item -Path "build/JavanBrowser.exe" -Destination "dist/JavanBrowser/"
+          Copy-Item -Path "build/*.dll" -Destination "dist/JavanBrowser/"
+          Copy-Item -Path "build/*.bin" -Destination "dist/JavanBrowser/" -ErrorAction SilentlyContinue
+          Copy-Item -Path "build/vk_swiftshader_icd.json" -Destination "dist/JavanBrowser/" -ErrorAction SilentlyContinue
+          Copy-Item -Path "build/*.pak" -Destination "dist/JavanBrowser/"
+          Copy-Item -Path "build/*.dat" -Destination "dist/JavanBrowser/"
+          Copy-Item -Path "build/locales" -Destination "dist/JavanBrowser/locales" -Recurse
+          Copy-Item -Path "build/ui" -Destination "dist/JavanBrowser/ui" -Recurse
+          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.2.0-Windows-x64.zip" -Force
+
+      - name: Validate staged browser distribution
+        shell: pwsh
+        run: |
+          $root = "dist/JavanBrowser"
+          $required = @("JavanBrowser.exe", "libcef.dll", "icudtl.dat", "ui/dashboard/index.html", "ui/dashboard/app.js", "ui/dashboard/styles.css", "ui/assets/fonts/Vazirmatn.woff2")
+          foreach ($file in $required) {
+            $path = Join-Path $root $file
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing distribution file: $file" }
+            if ((Get-Item -LiteralPath $path).Length -eq 0) { throw "Empty distribution file: $file" }
+          }
+          if (-not (Get-ChildItem "$root/locales" -Filter "*.pak" -File)) { throw "Chromium locales missing." }
+          node --check "$root/ui/dashboard/app.js"
+          if ($LASTEXITCODE -ne 0) { throw "Dashboard JavaScript syntax check failed." }
+
+      - name: Build Windows Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-Not (Test-Path $iscc)) { choco install innosetup -y }
+          & $iscc installer/JavanBrowser.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+
+      - name: Verify release files
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "release/JavanBrowser-v1.2.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
+          if (-not (Test-Path "release/JavanBrowser-Setup-v1.2.0.exe")) { throw "Installer EXE missing." }
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: JavanBrowser-v1.2.0-Windows-x64
+          path: |
+            release/JavanBrowser-v1.2.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.2.0.exe
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish public Windows download release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.2.0
+          target_commitish: main
+          name: Javan Browser v1.2.0
+          files: |
+            release/JavanBrowser-v1.2.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.2.0.exe
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+
+
+===== FILE: CHANGELOG.md =====
+# Changelog
+
+## 1.2.0
+- Maximize the browser window on startup.
+- Keep a persistent right-side services panel while websites load in the main content view.
+- Add a Google-first start page with direct URL detection.
+- Replace the crowded home layout with vertical category groups and refined service cards.
+- Bundle the official Vazirmatn web and desktop fonts.
+- Separate CEF root cache and browser cache paths.
+- Track multiple BrowserViews safely and avoid quitting the global CEF loop while another window remains open.
+- No extension management UI in this phase.
+
+## 1.1.0
+- Rebuilt the Persian RTL start page with a responsive visual system.
+- Added category filtering, quick search, editable shortcuts and favorites.
+- Added recent sites, operator notes and JSON backup/restore.
+- Improved dark/light theme and local persistence.
+
+## 1.0.0
+- Initial CEF-based Windows browser and customer-session isolation.
+- First Persian dashboard and Windows packaging workflow.
+
+
+===== FILE: CMakeLists.txt =====
+cmake_minimum_required(VERSION 3.24)
+project(JavanBrowser LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# مسیر باینری CEF (توسط GitHub Actions دانلود و در پوشه cef قرار می‌گیرد)
+set(CEF_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/cef")
+set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CEF_ROOT}/cmake")
+
+find_package(CEF REQUIRED)
+
+# Register the real CEF import library for Debug and Release.
+if(NOT TARGET libcef_lib)
+    ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
+endif()
+
+# ساخت کتابخانه Wrapper مربوط به CEF
+add_subdirectory(${CEF_LIBCEF_DLL_WRAPPER_PATH} libcef_dll_wrapper)
+
+set(JAVAN_SOURCES
+    src/app/main.cpp
+    src/app/javan_app.h
+    src/app/javan_app.cpp
+    src/browser/javan_client.h
+    src/browser/javan_client.cpp
+    src/profiles/session_manager.h
+    src/profiles/session_manager.cpp
+    src/security/dpapi_crypto.h
+    src/security/dpapi_crypto.cpp
+    src/database/db_manager.h
+    src/database/db_manager.cpp
+    src/autofill/autofill_engine.h
+    src/autofill/autofill_engine.cpp
+    third_party/sqlite/sqlite3.c
+)
+
+add_executable(JavanBrowser WIN32 ${JAVAN_SOURCES})
+
+target_include_directories(JavanBrowser PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sqlite"
+    "${CEF_ROOT}"
+)
+
+# اعمال تنظیمات استاندارد ویندوز و Runtime Library منطبق با CEF
+SET_EXECUTABLE_TARGET_PROPERTIES(JavanBrowser)
+add_dependencies(JavanBrowser libcef_dll_wrapper)
+
+target_link_libraries(JavanBrowser PRIVATE
+    libcef_lib
+    libcef_dll_wrapper
+    crypt32
+    gdi32
+    ${CEF_STANDARD_LIBS}
+)
+
+# کپی خودکار فایل‌های DLL و Resources کرومیوم در کنار JavanBrowser.exe
+COPY_FILES("JavanBrowser" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
+COPY_FILES("JavanBrowser" "${CEF_RESOURCE_FILES}" "${CEF_RESOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
+
+# کپی خودکار پوشه رابط کاربری (داشبورد و سایدبار)
+add_custom_command(TARGET JavanBrowser POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui"
+    "${CMAKE_CURRENT_BINARY_DIR}/ui"
+)
+
+
+===== FILE: README.md =====
+# Javan Browser
+
+مرورگر اختصاصی کافی‌نت مبتنی بر Chromium Embedded Framework (CEF) و C++20 برای Windows 10 و Windows 11 نسخه 64 بیتی.
+
+## نسخه 1.2.0
+
+- اجرای خودکار پنجره در حالت Maximize متناسب با فضای کاری مانیتور
+- معماری دو BrowserView مستقل: محتوای سایت در بخش اصلی و پنل خدمات ثابت در سمت راست
+- صفحه شروع Google-first با جستجوی مستقیم و تشخیص آدرس وب
+- دسته‌بندی عمودی سامانه‌ها در سایدبار راست با میانبرهای رنگی
+- بازکردن سامانه‌ها در محتوای اصلی بدون جایگزینی سایدبار
+- فونت محلی Vazirmatn با بسته‌بندی WOFF2 و TTF در خروجی ویندوز
+- اصلاح مسیرهای Cache و مدیریت چرخه عمر چند BrowserView
+- حفظ نشانک‌ها، بازدیدهای اخیر، افزودن/ویرایش/حذف سامانه‌ها و پشتیبان‌گیری
+- عدم افزودن رابط مدیریت افزونه‌ها در این مرحله
+
+## ساخت خودکار ویندوز
+
+با Push به شاخه main، GitHub Actions نسخه Portable و نصب‌کننده را می‌سازد. خروجی‌ها در بخش Artifacts همان اجرای Workflow قرار می‌گیرند.
+
+برای انتشار Release، تگ نسخه را ایجاد کنید:
+
+    git tag v1.2.0
+    git push origin v1.2.0
+
+## نکته سازگاری
+
+این نسخه از CEF با Chrome Runtime استفاده می‌کند. سازگاری افزونه‌های Chrome و سرویس‌های وب باید در محیط واقعی و با افزونه‌های موردنیاز هر کافی‌نت آزموده شود؛ صرف استفاده از Chrome Runtime به معنی تأیید کامل همه افزونه‌ها نیست.
+
+
+## Chrome extension compatibility (Phase 9)
+
+The application embeds CEF with Chrome runtime style and custom Views chrome. This does not establish Chrome Web Store compatibility. The Windows workflow currently selects the latest stable CEF dynamically. Before enabling extension installation, verify the exact CEF version, supported extension loading mechanism, Manifest V3 service workers, extension UI, permissions and isolation between customer sessions. Do not advertise Web Store installation or expose an installer until these tests pass. Never share extension storage or permissions between cafe customers by default.
+
+
+===== FILE: installer/JavanBrowser.iss =====
+#define MyAppName "Javan Browser"
+#define MyAppVersion "1.2.0"
+#define MyAppPublisher "Javan Cafinet"
+#define MyAppExeName "JavanBrowser.exe"
+
+[Setup]
+AppId={{8F4C2A91-6B3E-4D72-9A15-3E7C90F4B218}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName={autopf}\JavanBrowser
+DefaultGroupName={#MyAppName}
+AllowNoIcons=yes
+MinVersion=10.0
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=..\release
+OutputBaseFilename=JavanBrowser-Setup-v{#MyAppVersion}
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
+VersionInfoVersion={#MyAppVersion}.0
+AppPublisherURL=https://github.com/ahbe0911-cmd/JavanBrowser
+AppUpdatesURL=https://github.com/ahbe0911-cmd/JavanBrowser/releases/latest
+AppSupportURL=https://github.com/ahbe0911-cmd/JavanBrowser/issues
+PrivilegesRequired=admin
+UninstallDisplayIcon={app}\{#MyAppExeName}
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "..\dist\JavanBrowser\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+Name: "{group}\Check for updates"; Filename: "https://github.com/ahbe0911-cmd/JavanBrowser/releases/latest"
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+
+===== FILE: src/app/javan_app.cpp =====
+#include "app/javan_app.h"
+#include "browser/javan_client.h"
+#include "profiles/session_manager.h"
+
+#include <windows.h>
+#include <algorithm>
+#include <filesystem>
+#include <functional>
+#include <string>
+
+#include "include/cef_parser.h"
+#include "include/cef_values.h"
+#include "include/cef_v8.h"
+#include "include/views/cef_box_layout.h"
+#include "include/views/cef_browser_view.h"
+#include "include/views/cef_label_button.h"
+#include "include/views/cef_panel.h"
+#include "include/views/cef_textfield.h"
+#include "include/views/cef_textfield_delegate.h"
+#include "include/views/cef_window.h"
+#include "include/wrapper/cef_helpers.h"
+
+namespace {
+
+std::string EncodeFilePath(const std::string& input) {
+    static const char hex[] = "0123456789ABCDEF";
+    std::string output;
+    output.reserve(input.size());
+    for (unsigned char ch : input) {
+        const bool safe = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                          (ch >= '0' && ch <= '9') || ch == '/' || ch == ':' ||
+                          ch == '-' || ch == '_' || ch == '.' || ch == '~';
+        if (safe) output.push_back(static_cast<char>(ch));
+        else {
+            output.push_back('%');
+            output.push_back(hex[(ch >> 4) & 0x0F]);
+            output.push_back(hex[ch & 0x0F]);
+        }
+    }
+    return output;
+}
+
+std::string GetLocalUiUrl(const std::filesystem::path& relative_path) {
+    wchar_t buffer[MAX_PATH] = {0};
+    GetModuleFileNameW(nullptr, buffer, MAX_PATH);
+    const std::filesystem::path local_path =
+        std::filesystem::path(buffer).parent_path() / L"ui" / relative_path;
+    const auto utf8_path = local_path.u8string();
+    const std::string path(reinterpret_cast<const char*>(utf8_path.data()), utf8_path.size());
+    std::string normalized = path;
+    std::replace(normalized.begin(), normalized.end(), '\\', '/');
+    return "file:///" + EncodeFilePath(normalized);
+}
+
+std::string GetDashboardUrl() {
+    return GetLocalUiUrl(std::filesystem::path(L"dashboard") / L"index.html");
+}
+
+std::string GetSidebarUrl() {
+    return GetDashboardUrl() + "?view=sidebar";
+}
+
+std::string NormalizeAddress(const std::string& raw) {
+    std::string value = raw;
+    const auto first = value.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return {};
+    const auto last = value.find_last_not_of(" \t\r\n");
+    value = value.substr(first, last - first + 1);
+    if (value.find("://") != std::string::npos ||
+        value.rfind("file:", 0) == 0 || value.rfind("about:", 0) == 0) return value;
+    const bool has_space = value.find_first_of(" \t\r\n") != std::string::npos;
+    const bool looks_like_host = !has_space &&
+        (value == "localhost" || value.find('.') != std::string::npos);
+    if (looks_like_host) return "https://" + value;
+    return "https://www.google.com/search?q=" +
+           CefURIEncode(CefString(value), false).ToString();
+}
+
+class JavanV8Handler : public CefV8Handler {
+public:
+    explicit JavanV8Handler(CefRefPtr<CefBrowser> browser) : browser_(browser) {}
+    bool Execute(const CefString& name, CefRefPtr<CefV8Value> object,
+                 const CefV8ValueList& arguments, CefRefPtr<CefV8Value>& retval,
+                 CefString& exception) override {
+        if (name == "clearCustomerSession" && browser_) {
+            CefRefPtr<CefProcessMessage> message =
+                CefProcessMessage::Create("javan_clear_customer_session");
+            browser_->GetMainFrame()->SendProcessMessage(PID_BROWSER, message);
+            retval = CefV8Value::CreateBool(true);
+            return true;
+        }
+        if (name == "navigateMain" && browser_ && !arguments.empty() &&
+            arguments[0] && arguments[0]->IsString()) {
+            CefRefPtr<CefProcessMessage> message =
+                CefProcessMessage::Create("javan_navigate_main");
+            CefRefPtr<CefListValue> message_args = message->GetArgumentList();
+            message_args->SetSize(1);
+            message_args->SetString(0, arguments[0]->GetStringValue());
+            browser_->GetMainFrame()->SendProcessMessage(PID_BROWSER, message);
+            retval = CefV8Value::CreateBool(true);
+            return true;
+        }
+        return false;
+    }
+private:
+    CefRefPtr<CefBrowser> browser_;
+    IMPLEMENT_REFCOUNTING(JavanV8Handler);
+};
+
+class ToolbarButtonHandler : public CefButtonDelegate {
+public:
+    explicit ToolbarButtonHandler(std::function<void(int)> callback)
+        : callback_(std::move(callback)) {}
+    void OnButtonPressed(CefRefPtr<CefButton> button) override {
+        if (callback_ && button) callback_(button->GetID());
+    }
+private:
+    std::function<void(int)> callback_;
+    IMPLEMENT_REFCOUNTING(ToolbarButtonHandler);
+};
+
+class AddressTextfieldHandler : public CefTextfieldDelegate {
+public:
+    explicit AddressTextfieldHandler(std::function<void(const CefString&)> callback)
+        : callback_(std::move(callback)) {}
+    bool OnKeyEvent(CefRefPtr<CefTextfield> textfield, const CefKeyEvent& event) override {
+        if (event.type == KEYEVENT_KEYUP && event.windows_key_code == VK_RETURN) {
+            if (callback_ && textfield) callback_(textfield->GetText());
+            return true;
+        }
+        return false;
+    }
+    CefSize GetPreferredSize(CefRefPtr<CefView> view) override {
+        return CefSize(520, 38);
+    }
+private:
+    std::function<void(const CefString&)> callback_;
+    IMPLEMENT_REFCOUNTING(AddressTextfieldHandler);
+};
+
+class JavanBrowserViewDelegate : public CefBrowserViewDelegate {
+public:
+    explicit JavanBrowserViewDelegate(bool sidebar = false) : sidebar_(sidebar) {}
+
+    cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+    cef_chrome_toolbar_type_t GetChromeToolbarType(CefRefPtr<CefBrowserView> browser_view) override {
+        return CEF_CTT_NONE;
+    }
+    CefSize GetPreferredSize(CefRefPtr<CefView> view) override {
+        return sidebar_ ? CefSize(320, 760) : CefSize(1000, 700);
+    }
+    CefSize GetMinimumSize(CefRefPtr<CefView> view) override {
+        return sidebar_ ? CefSize(280, 360) : CefSize(600, 400);
+    }
+
+private:
+    bool sidebar_;
+    IMPLEMENT_REFCOUNTING(JavanBrowserViewDelegate);
+};
+
+class JavanWindowDelegate : public CefWindowDelegate {
+public:
+    JavanWindowDelegate(CefRefPtr<CefBrowserView> browser_view,
+                        CefRefPtr<CefBrowserView> sidebar_browser_view,
+                        CefRefPtr<JavanClient> client)
+        : browser_view_(browser_view),
+          sidebar_browser_view_(sidebar_browser_view),
+          client_(client) {
+        button_handler_ = new ToolbarButtonHandler(
+            [this](int id) { HandleToolbarButton(id); });
+        address_handler_ = new AddressTextfieldHandler(
+            [this](const CefString& value) { Navigate(value); });
+
+        root_panel_ = CefPanel::CreatePanel(nullptr);
+        workspace_panel_ = CefPanel::CreatePanel(nullptr);
+        toolbar_panel_ = CefPanel::CreatePanel(nullptr);
+        back_button_ = CreateToolbarButton(1, "‹", "بازگشت");
+        forward_button_ = CreateToolbarButton(2, "›", "جلو");
+        reload_button_ = CreateToolbarButton(3, "⟳", "بارگذاری مجدد");
+        home_button_ = CreateToolbarButton(4, "⌂", "صفحه اصلی");
+        go_button_ = CreateToolbarButton(5, "برو", "رفتن به نشانی");
+
+        address_field_ = CefTextfield::CreateTextfield(address_handler_);
+        address_field_->SetID(100);
+        address_field_->SetPlaceholderText("جستجو یا نشانی وب را وارد کنید");
+        address_field_->SetAccessibleName("نوار نشانی Javan Browser");
+        address_field_->SetFontList("Vazirmatn, Segoe UI, 14px");
+        address_field_->SetBackgroundColor(0xFF111827);
+    }
+
+    cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+
+    void OnWindowCreated(CefRefPtr<CefWindow> window) override {
+        CefBoxLayoutSettings root_settings;
+        root_settings.horizontal = 0;
+        root_settings.default_flex = 1;
+        root_settings.between_child_spacing = 0;
+        CefRefPtr<CefBoxLayout> root_layout = root_panel_->SetToBoxLayout(root_settings);
+
+        CefBoxLayoutSettings workspace_settings;
+        workspace_settings.horizontal = 1;
+        workspace_settings.default_flex = 1;
+        workspace_settings.between_child_spacing = 0;
+        CefRefPtr<CefBoxLayout> workspace_layout =
+            workspace_panel_->SetToBoxLayout(workspace_settings);
+
+        CefBoxLayoutSettings toolbar_settings;
+        toolbar_settings.horizontal = 1;
+        toolbar_settings.default_flex = 0;
+        toolbar_settings.between_child_spacing = 7;
+        toolbar_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
+        CefRefPtr<CefBoxLayout> toolbar_layout = toolbar_panel_->SetToBoxLayout(toolbar_settings);
+
+        toolbar_panel_->SetBackgroundColor(0xFF172033);
+        workspace_panel_->SetBackgroundColor(0xFF0B1220);
+        root_panel_->SetBackgroundColor(0xFF0B1220);
+        toolbar_panel_->AddChildView(back_button_);
+        toolbar_panel_->AddChildView(forward_button_);
+        toolbar_panel_->AddChildView(reload_button_);
+        toolbar_panel_->AddChildView(home_button_);
+        toolbar_panel_->AddChildView(address_field_);
+        toolbar_panel_->AddChildView(go_button_);
+        toolbar_layout->SetFlexForView(address_field_, 1);
+
+        workspace_panel_->AddChildView(browser_view_);
+        workspace_panel_->AddChildView(sidebar_browser_view_);
+        workspace_layout->SetFlexForView(browser_view_, 1);
+        workspace_layout->SetFlexForView(sidebar_browser_view_, 0);
+
+        root_panel_->AddChildView(toolbar_panel_);
+        root_panel_->AddChildView(workspace_panel_);
+        root_layout->SetFlexForView(toolbar_panel_, 0);
+        root_layout->SetFlexForView(workspace_panel_, 1);
+        window->AddChildView(root_panel_);
+        window->SetTitle("Javan Browser");
+        client_->SetBrowserChrome(address_field_, window);
+        window->Show();
+        window->Maximize();
+        browser_view_->RequestFocus();
+    }
+
+    void OnWindowDestroyed(CefRefPtr<CefWindow> window) override {
+        if (client_) client_->SetBrowserChrome(nullptr, nullptr);
+        address_field_ = nullptr;
+        browser_view_ = nullptr;
+        sidebar_browser_view_ = nullptr;
+        root_panel_ = nullptr;
+        workspace_panel_ = nullptr;
+        toolbar_panel_ = nullptr;
+        client_ = nullptr;
+    }
+
+    bool CanClose(CefRefPtr<CefWindow> window) override {
+        CefRefPtr<CefBrowser> main_browser =
+            browser_view_ ? browser_view_->GetBrowser() : nullptr;
+        CefRefPtr<CefBrowser> sidebar_browser =
+            sidebar_browser_view_ ? sidebar_browser_view_->GetBrowser() : nullptr;
+        const bool main_can_close =
+            !main_browser || main_browser->GetHost()->TryCloseBrowser();
+        const bool sidebar_can_close =
+            !sidebar_browser || sidebar_browser->GetHost()->TryCloseBrowser();
+        return main_can_close && sidebar_can_close;
+    }
+
+    CefRect GetInitialBounds(CefRefPtr<CefWindow> window) override {
+        return CefRect(80, 60, 1360, 860);
+    }
+
+private:
+    CefRefPtr<CefLabelButton> CreateToolbarButton(int id, const CefString& text,
+                                                   const CefString& tooltip) {
+        CefRefPtr<CefLabelButton> button =
+            CefLabelButton::CreateLabelButton(button_handler_, text);
+        button->SetID(id);
+        button->SetTooltipText(tooltip);
+        button->SetFontList("Vazirmatn, Segoe UI, 15px");
+        button->SetMinimumSize(CefSize(42, 38));
+        button->SetBackgroundColor(0xFF26334D);
+        return button;
+    }
+
+    void HandleToolbarButton(int id) {
+        CEF_REQUIRE_UI_THREAD();
+        CefRefPtr<CefBrowser> browser = browser_view_ ? browser_view_->GetBrowser() : nullptr;
+        if (!browser) return;
+        switch (id) {
+            case 1: if (browser->CanGoBack()) browser->GoBack(); break;
+            case 2: if (browser->CanGoForward()) browser->GoForward(); break;
+            case 3: browser->Reload(); break;
+            case 4: browser->GetMainFrame()->LoadURL(GetDashboardUrl()); break;
+            case 5: Navigate(address_field_->GetText()); break;
+            default: break;
+        }
+    }
+
+    void Navigate(const CefString& input) {
+        CEF_REQUIRE_UI_THREAD();
+        if (!browser_view_ || !address_field_) return;
+        const std::string url = NormalizeAddress(input.ToString());
+        if (url.empty()) return;
+        CefRefPtr<CefBrowser> browser = browser_view_->GetBrowser();
+        if (browser && browser->GetMainFrame()) browser->GetMainFrame()->LoadURL(url);
+    }
+
+    CefRefPtr<CefBrowserView> browser_view_;
+    CefRefPtr<CefBrowserView> sidebar_browser_view_;
+    CefRefPtr<JavanClient> client_;
+    CefRefPtr<CefPanel> root_panel_;
+    CefRefPtr<CefPanel> workspace_panel_;
+    CefRefPtr<CefPanel> toolbar_panel_;
+    CefRefPtr<CefLabelButton> back_button_;
+    CefRefPtr<CefLabelButton> forward_button_;
+    CefRefPtr<CefLabelButton> reload_button_;
+    CefRefPtr<CefLabelButton> home_button_;
+    CefRefPtr<CefLabelButton> go_button_;
+    CefRefPtr<CefTextfield> address_field_;
+    CefRefPtr<ToolbarButtonHandler> button_handler_;
+    CefRefPtr<AddressTextfieldHandler> address_handler_;
+    IMPLEMENT_REFCOUNTING(JavanWindowDelegate);
+};
+
+}  // namespace
+
+bool JavanApp::IsTrustedUiUrl(const std::string& url) {
+    return url == GetDashboardUrl() || url == GetSidebarUrl();
+}
+
+void JavanApp::OpenNewCustomerWindow() {
+    CEF_REQUIRE_UI_THREAD();
+    std::filesystem::path session_dir;
+    CefRefPtr<CefRequestContext> customer_context =
+        SessionManager::Instance().CreateCustomerContext(session_dir);
+    CefRefPtr<JavanClient> client(new JavanClient(session_dir));
+    CefBrowserSettings browser_settings;
+    CefRefPtr<JavanBrowserViewDelegate> main_view_delegate =
+        new JavanBrowserViewDelegate(false);
+    CefRefPtr<JavanBrowserViewDelegate> sidebar_view_delegate =
+        new JavanBrowserViewDelegate(true);
+    CefRefPtr<CefBrowserView> browser_view = CefBrowserView::CreateBrowserView(
+        client, GetDashboardUrl(), browser_settings, nullptr, customer_context,
+        main_view_delegate);
+    CefRefPtr<CefBrowserView> sidebar_browser_view = CefBrowserView::CreateBrowserView(
+        client, GetSidebarUrl(), browser_settings, nullptr, customer_context,
+        sidebar_view_delegate);
+    CefWindow::CreateTopLevelWindow(
+        new JavanWindowDelegate(browser_view, sidebar_browser_view, client));
+}
+
+void JavanApp::OnContextInitialized() {
+    CEF_REQUIRE_UI_THREAD();
+    SessionManager::Instance().CleanupStaleSessions();
+    OpenNewCustomerWindow();
+}
+
+void JavanApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
+                                CefRefPtr<CefFrame> frame,
+                                CefRefPtr<CefV8Context> context) {
+    if (!frame || !frame->IsMain()) return;
+    const std::string url = frame->GetURL().ToString();
+    // Expose native commands only to the bundled dashboard and sidebar.
+    if (!IsTrustedUiUrl(url)) return;
+    CefRefPtr<CefV8Value> global = context->GetGlobal();
+    CefRefPtr<CefV8Value> bridge = CefV8Value::CreateObject(nullptr, nullptr);
+    CefRefPtr<CefV8Handler> handler = new JavanV8Handler(browser);
+    CefRefPtr<CefV8Value> clear_fn =
+        CefV8Value::CreateFunction("clearCustomerSession", handler);
+    CefRefPtr<CefV8Value> navigate_fn =
+        CefV8Value::CreateFunction("navigateMain", handler);
+    bridge->SetValue("clearCustomerSession", clear_fn, V8_PROPERTY_ATTRIBUTE_READONLY);
+    bridge->SetValue("navigateMain", navigate_fn, V8_PROPERTY_ATTRIBUTE_READONLY);
+    global->SetValue("javanBridge", bridge, V8_PROPERTY_ATTRIBUTE_READONLY);
+}
+
+
+===== FILE: src/app/javan_app.h =====
+#pragma once
+
+#include <string>
+#include "include/cef_app.h"
+#include "include/cef_browser_process_handler.h"
+#include "include/cef_render_process_handler.h"
+
+class JavanApp : public CefApp,
+                 public CefBrowserProcessHandler,
+                 public CefRenderProcessHandler {
+public:
+    JavanApp() = default;
+
+    // باز کردن پنجره جدید با پروفایل ایزوله مشتری
+    static void OpenNewCustomerWindow();
+    static bool IsTrustedUiUrl(const std::string& url);
+
+    // CefApp
+    CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override {
+        return this;
+    }
+    CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override {
+        return this;
+    }
+
+    // CefBrowserProcessHandler
+    void OnContextInitialized() override;
+
+    // CefRenderProcessHandler (تزریق window.javanBridge در محیط JS)
+    void OnContextCreated(CefRefPtr<CefBrowser> browser,
+                          CefRefPtr<CefFrame> frame,
+                          CefRefPtr<CefV8Context> context) override;
+
+private:
+    IMPLEMENT_REFCOUNTING(JavanApp);
+};
+
+
+===== FILE: src/app/main.cpp =====
+#include <windows.h>
+#include <shlobj.h>
+#include <filesystem>
+
+#include "app/javan_app.h"
+#include "database/db_manager.h"
+#include "include/cef_app.h"
+
+namespace {
+
+std::filesystem::path GetUserDataDir() {
+    PWSTR local_app_data = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr,
+                                       &local_app_data)) && local_app_data) {
+        std::filesystem::path result(local_app_data);
+        CoTaskMemFree(local_app_data);
+        return result / L"JavanBrowser" / L"UserData";
+    }
+    return std::filesystem::temp_directory_path() / L"JavanBrowser" / L"UserData";
+}
+
+std::filesystem::path GetExecutableDir() {
+    wchar_t buffer[MAX_PATH] = {0};
+    GetModuleFileNameW(nullptr, buffer, MAX_PATH);
+    return std::filesystem::path(buffer).parent_path();
+}
+
+}  // namespace
+
+int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
+                      LPTSTR lpCmdLine, int nCmdShow) {
+    UNREFERENCED_PARAMETER(hPrevInstance);
+    UNREFERENCED_PARAMETER(lpCmdLine);
+    UNREFERENCED_PARAMETER(nCmdShow);
+
+    // Dispatch Chromium subprocesses before browser-only filesystem and font work.
+    CefMainArgs main_args(hInstance);
+    CefRefPtr<JavanApp> app(new JavanApp());
+    const int exit_code = CefExecuteProcess(main_args, app.get(), nullptr);
+    if (exit_code >= 0) return exit_code;
+
+    const std::filesystem::path font_path =
+        GetExecutableDir() / L"ui" / L"assets" / L"fonts" / L"Vazirmatn-Regular.ttf";
+    const bool native_font_loaded =
+        std::filesystem::exists(font_path) &&
+        AddFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr) > 0;
+
+    CefSettings settings;
+    settings.no_sandbox = true;
+    settings.multi_threaded_message_loop = false;
+    settings.persist_session_cookies = true;
+
+    const std::filesystem::path user_data_dir = GetUserDataDir();
+    const std::filesystem::path browser_cache_dir = user_data_dir / L"BrowserCache";
+    std::filesystem::create_directories(user_data_dir);
+    std::filesystem::create_directories(browser_cache_dir);
+    CefString(&settings.root_cache_path).FromWString(user_data_dir.wstring());
+    CefString(&settings.cache_path).FromWString(browser_cache_dir.wstring());
+
+    const std::filesystem::path log_path = user_data_dir / L"javan_debug.log";
+    CefString(&settings.log_file).FromWString(log_path.wstring());
+    settings.log_severity = LOGSEVERITY_WARNING;
+
+    if (!CefInitialize(main_args, settings, app.get(), nullptr)) {
+        if (native_font_loaded) RemoveFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr);
+        return 1;
+    }
+
+    javan::db::DbManager::Instance().Initialize(user_data_dir / L"javan_browser.db");
+    CefRunMessageLoop();
+    CefShutdown();
+    javan::db::DbManager::Instance().Close();
+
+    if (native_font_loaded) RemoveFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr);
+    return 0;
+}
+
+
+===== FILE: src/autofill/autofill_engine.cpp =====
+#include "autofill/autofill_engine.h"
+
+#include <sstream>
+#include <string>
+
+namespace javan::autofill {
+
+namespace {
+
+std::string EscapeJs(const std::string& input) {
+    std::string out;
+    out.reserve(input.size() + 8);
+    for (char c : input) {
+        switch (c) {
+            case '\\': out += "\\\\"; break;
+            case '\'': out += "\\'"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            default: out += c; break;
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+void AutofillEngine::FillActiveForm(CefRefPtr<CefBrowser> browser,
+                                    const javan::db::CustomerProfile& profile) {
+    if (!browser || !browser->GetMainFrame()) {
+        return;
+    }
+
+    std::ostringstream js;
+    js << R"JS(
+        (function() {
+            const data = {
+                firstName: ')JS" << EscapeJs(profile.first_name) << R"JS(',
+                lastName: ')JS" << EscapeJs(profile.last_name) << R"JS(',
+                nationalCode: ')JS" << EscapeJs(profile.national_code) << R"JS(',
+                mobile: ')JS" << EscapeJs(profile.mobile) << R"JS(',
+                birthDate: ')JS" << EscapeJs(profile.birth_date) << R"JS(',
+                address: ')JS" << EscapeJs(profile.address) << R"JS(',
+                postalCode: ')JS" << EscapeJs(profile.postal_code) << R"JS('
+            };
+
+            const rules = [
+                { keys: ['national', 'mellicode', 'codemelli', 'کد ملی', 'کدملی'], val: data.nationalCode },
+                { keys: ['mobile', 'phone', 'cell', 'موبایل', 'تلفن همراه'], val: data.mobile },
+                { keys: ['postal', 'zipcode', 'کد پستی', 'کدپستی'], val: data.postalCode },
+                { keys: ['firstname', 'fname', 'نام'], val: data.firstName },
+                { keys: ['lastname', 'lname', 'family', 'نام خانوادگی'], val: data.lastName },
+                { keys: ['birth', 'تولد'], val: data.birthDate },
+                { keys: ['address', 'نشانی', 'آدرس'], val: data.address }
+            ];
+
+            document.querySelectorAll('input, textarea').forEach(el => {
+                if (el.type === 'password' || el.type === 'hidden' || el.disabled || el.readOnly) return;
+                const hint = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '')).toLowerCase();
+                for (const r of rules) {
+                    if (r.val && r.keys.some(k => hint.includes(k))) {
+                        el.value = r.val;
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                        el.dispatchEvent(new Event('change', { bubbles: true }));
+                        break;
+                    }
+                }
+            });
+        })();
+    )JS";
+
+    browser->GetMainFrame()->ExecuteJavaScript(js.str(), browser->GetMainFrame()->GetURL(), 0);
+}
+
+}  // namespace javan::autofill
+
+
+===== FILE: src/autofill/autofill_engine.h =====
+#pragma once
+
+#include "database/db_manager.h"
+#include "include/cef_browser.h"
+
+namespace javan::autofill {
+
+class AutofillEngine {
+public:
+    static void FillActiveForm(CefRefPtr<CefBrowser> browser,
+                               const javan::db::CustomerProfile& profile);
+};
+
+}  // namespace javan::autofill
