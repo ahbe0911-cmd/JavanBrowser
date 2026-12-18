@@ -9,6 +9,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CEF_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/cef")
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CEF_ROOT}/cmake")
 
+option(JAVAN_USE_SANDBOX "Enable Chromium sandbox" ON)
+set(USE_SANDBOX ${JAVAN_USE_SANDBOX} CACHE BOOL "CEF sandbox" FORCE)
 find_package(CEF REQUIRED)
 
 # Register the real CEF import library for Debug and Release.
@@ -60,6 +62,15 @@ target_link_libraries(JavanBrowser PRIVATE
     gdi32
     ${CEF_STANDARD_LIBS}
 )
+
+if(JAVAN_USE_SANDBOX)
+    if(NOT CEF_SANDBOX_LIB_RELEASE OR NOT EXISTS "${CEF_SANDBOX_LIB_RELEASE}")
+        message(FATAL_ERROR "CEF sandbox library missing; use a compatible standard CEF distribution")
+    endif()
+    ADD_LOGICAL_TARGET("cef_sandbox_lib" "${CEF_SANDBOX_LIB_DEBUG}" "${CEF_SANDBOX_LIB_RELEASE}")
+    target_link_libraries(JavanBrowser PRIVATE cef_sandbox_lib ${CEF_SANDBOX_STANDARD_LIBS})
+    target_compile_definitions(JavanBrowser PRIVATE JAVAN_USE_SANDBOX=1)
+endif()
 
 # کپی خودکار فایل‌های DLL و Resources کرومیوم در کنار JavanBrowser.exe
 COPY_FILES("JavanBrowser" "${CEF_BINARY_FILES}" "${CEF_BINARY_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
