@@ -1,5 +1,6 @@
 #pragma once
 
+#include "extensions/launcher.h"
 #include <list>
 #include <functional>
 #include "include/cef_client.h"
@@ -16,6 +17,7 @@ class JavanClient : public CefClient,
 public:
     JavanClient() = default;
     void EndSession();
+    void OpenExtensions();
 
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
@@ -46,6 +48,7 @@ public:
 
 private:
     std::list<CefRefPtr<CefBrowser>> browser_list_;
+    extension_space::Launcher extensions_;
     bool ending_ = false;
     bool confirming_ = false;
     CefRefPtr<CefTextfield> address_field_;

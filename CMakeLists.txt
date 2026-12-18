@@ -60,6 +60,7 @@ add_dependencies(JavanBrowser libcef_dll_wrapper)
 target_link_libraries(JavanBrowser PRIVATE
     libcef_lib
     libcef_dll_wrapper
+    ole32
     advapi32
     shell32
     uuid

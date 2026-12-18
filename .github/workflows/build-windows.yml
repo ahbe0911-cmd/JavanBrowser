@@ -1,8 +1,8 @@
-name: Build & Release Javan Browser v1.5.0 (Windows x64)
+name: Build & Release Javan Browser v1.6.0 (Windows x64)
 
 on:
   push:
-    branches: [ "main", "feature/javan-1.5-privacy" ]
+    branches: [ "main", "feature/javan-1.6-extensions" ]
     tags: [ "v*" ]
   workflow_dispatch:
 
@@ -89,6 +89,16 @@ jobs:
           .\cleanup-tests.exe
           if ($LASTEXITCODE -ne 0) { throw "Cleanup tests failed" }
 
+      - name: Test extension profile identifiers and MV3 sample
+        shell: pwsh
+        run: |
+          cl.exe /nologo /EHsc /std:c++20 /W4 /WX /Isrc tests/extension_profile_test.cpp /Fe:extension-tests.exe
+          if ($LASTEXITCODE -ne 0) { throw "Extension test compilation failed" }
+          .\extension-tests.exe
+          if ($LASTEXITCODE -ne 0) { throw "Extension profile test failed" }
+          node tests/extension_sample_test.cjs
+          if ($LASTEXITCODE -ne 0) { throw "Sample test failed" }
+
       - name: Configure with CMake & Ninja
         run: cmake -G "Ninja" -B build -DCMAKE_BUILD_TYPE=Release
 
@@ -115,7 +125,7 @@ jobs:
           }
           $exports = dumpbin.exe /exports "$app/JavanBrowser.dll"
           if ($LASTEXITCODE -ne 0 -or !($exports -match 'RunWinMain')) { throw "Missing bootstrap entry point" }
-          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.5.0-Windows-x64.zip" -Force
+          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.6.0-Windows-x64.zip" -Force
 
       - name: Smoke test packaged Windows sandbox launcher
         shell: pwsh
@@ -139,6 +149,33 @@ jobs:
             if (!$proc.HasExited) { taskkill.exe /PID $proc.Id /T /F }
           }
 
+      - name: Verify packaged Chrome extensions manager and isolated profile
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path "dist/JavanBrowser").Path
+          if (!(Test-Path "$app/ui/extensions/JavanTools/manifest.json")) { throw "Sample missing" }
+          $id = [guid]::NewGuid().ToString("N")
+          $root = Join-Path $env:LOCALAPPDATA "JavanBrowser/Extensions-$id"
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $proc = Start-Process "$app/JavanBrowser.exe" -WorkingDirectory $app -ArgumentList "--javan-extensions=$id" -PassThru
+          try {
+            for ($i = 0; $i -lt 45; $i++) {
+              Start-Sleep -Seconds 1
+              $proc.Refresh()
+              if ($proc.HasExited) { throw "Extensions process exited with code $($proc.ExitCode)" }
+              if ($proc.MainWindowTitle -like 'Javan Extensions | Extensions*') { break }
+            }
+            Write-Host "Extension manager title: $($proc.MainWindowTitle)"
+            if ($proc.MainWindowTitle -notlike 'Javan Extensions | Extensions*') { throw "Manager did not load" }
+            if (!(Test-Path "$root/Profile")) { throw "Isolated profile missing" }
+            $proc.CloseMainWindow() | Out-Null
+            if (!$proc.WaitForExit(20000)) { throw "Extension window did not close" }
+            if (Test-Path "$root/Profile") { throw "Extension profile still exists" }
+          } finally {
+            if (!$proc.HasExited) { taskkill.exe /PID $proc.Id /T /F }
+            Remove-Item -LiteralPath $root -Force -Recurse
+          }
+
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh
         run: |
@@ -150,28 +187,28 @@ jobs:
       - name: Verify release files
         shell: pwsh
         run: |
-          if (-not (Test-Path "release/JavanBrowser-v1.5.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
-          if (-not (Test-Path "release/JavanBrowser-Setup-v1.5.0.exe")) { throw "Installer EXE missing." }
+          if (-not (Test-Path "release/JavanBrowser-v1.6.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
+          if (-not (Test-Path "release/JavanBrowser-Setup-v1.6.0.exe")) { throw "Installer EXE missing." }
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: JavanBrowser-v1.5.0-Windows-x64
+          name: JavanBrowser-v1.6.0-Windows-x64
           path: |
-            release/JavanBrowser-v1.5.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.5.0.exe
+            release/JavanBrowser-v1.6.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.6.0.exe
           if-no-files-found: error
           retention-days: 90
 
       - name: Publish public Windows download release
-        if: github.ref == 'refs/tags/v1.5.0'
+        if: github.ref == 'refs/tags/v1.6.0'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.0
+          tag_name: v1.6.0
           target_commitish: ${{ github.sha }}
-          name: Javan Browser v1.5.0
+          name: Javan Browser v1.6.0
           files: |
-            release/JavanBrowser-v1.5.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.5.0.exe
+            release/JavanBrowser-v1.6.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.6.0.exe
           generate_release_notes: true
           fail_on_unmatched_files: true

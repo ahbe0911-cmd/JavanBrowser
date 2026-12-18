@@ -17,13 +17,25 @@ private:
 };
 }
 
+void JavanClient::OpenExtensions() {
+    CEF_REQUIRE_UI_THREAD();
+    if (ending_ || confirming_ || !window_) return;
+    CefRefPtr<JavanClient> pin(this);
+    confirming_ = true;
+    const bool ok = extensions_.Open(window_->GetWindowHandle());
+    confirming_ = false;
+    if (!ok && window_)
+        MessageBoxW(window_->GetWindowHandle(), L"پنجرهٔ افزونه‌ها باز نشد.",
+                    L"Javan Browser", MB_ICONERROR);
+}
+
 void JavanClient::EndSession() {
     CEF_REQUIRE_UI_THREAD();
     if (ending_ || confirming_ || !window_ || browser_list_.empty()) return;
     CefRefPtr<JavanClient> pin(this);
     confirming_ = true;
     const int result = MessageBoxW(window_->GetWindowHandle(),
-        L"همهٔ تب‌ها بسته شوند و نشست مشتری بعدی شروع شود؟\n"
+        L"همهٔ تب‌ها و پنجرهٔ افزونه‌ها بسته شوند و نشست مشتری بعدی شروع شود؟\n"
         L"فرم‌های ذخیره‌نشده و ورود به سایت‌ها در نشست جدید در دسترس نیستند.\n"
         L"فایل‌های دانلودشده، کلیپ‌بورد و اطلاعات برنامه‌های دیگر باقی می‌مانند.",
         L"پایان نشست مشتری", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_RTLREADING);
@@ -33,6 +45,7 @@ void JavanClient::EndSession() {
     open_service = {};
     title_changed = {};
     window_->Hide();
+    extensions_.Stop();
     const auto closing = browser_list_;
     for (const auto& item : closing)
         if (item->IsValid()) item->GetHost()->CloseBrowser(true);
@@ -44,6 +57,7 @@ void JavanClient::SetBrowserChrome(CefRefPtr<CefTextfield> address_field,
     address_field_ = address_field;
     window_ = window;
     if (!window) {
+        extensions_.Stop();
         open_service = {};
         title_changed = {};
         main_browser_ = nullptr;
@@ -126,7 +140,7 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                            CefProcessId source_process,
                                            CefRefPtr<CefProcessMessage> message) {
     CEF_REQUIRE_UI_THREAD();
-    if (source_process != PID_RENDERER || !JavanApp::IsDashboard(frame)) return false;
+    if (!window_ || source_process != PID_RENDERER || !JavanApp::IsDashboard(frame)) return false;
     if (message->GetName() == "javan_navigate_main") {
         CefRefPtr<CefListValue> arguments = message->GetArgumentList();
         if (!arguments || arguments->GetSize() < 1 || arguments->GetType(0) != VTYPE_STRING)

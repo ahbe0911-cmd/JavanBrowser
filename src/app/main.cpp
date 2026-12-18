@@ -3,6 +3,7 @@
 #include <filesystem>
 
 #include "app/javan_app.h"
+#include "extensions/launcher.h"
 #include "include/cef_sandbox_win.h"
 #include "include/cef_app.h"
 
@@ -51,7 +52,20 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance, LPWSTR lpCmdLine,
     settings.multi_threaded_message_loop = false;
     settings.persist_session_cookies = false;
 
-    const std::filesystem::path user_data_dir = GetUserDataDir();
+    std::filesystem::path user_data_dir = GetUserDataDir();
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    const auto id = (argv && argc == 2) ? extension_space::ParseId(argv[1]) : std::wstring{};
+    if (argv) LocalFree(argv);
+    if (!id.empty()) {
+        const auto root = extension_space::Root(id);
+        if (root.empty() || !legacy_cleanup::Plain(root)) return 1;
+        user_data_dir = root / L"Profile";
+        // Only a brand-new directory may be used, never a previous customer's profile.
+        if (!CreateDirectoryW(user_data_dir.c_str(), nullptr)) return 1;
+        CefString(&settings.cache_path).FromWString(user_data_dir.wstring());
+        app->extension_window = true;
+    }
     std::filesystem::create_directories(user_data_dir);
     CefString(&settings.root_cache_path).FromWString(user_data_dir.wstring());
     settings.log_severity = LOGSEVERITY_DISABLE;
@@ -63,6 +77,8 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance, LPWSTR lpCmdLine,
 
     CefRunMessageLoop();
     CefShutdown();
+    if (!id.empty() && legacy_cleanup::Plain(user_data_dir.parent_path()))
+        legacy_cleanup::RemoveTree(user_data_dir);
 
     if (native_font_loaded) RemoveFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr);
     return 0;

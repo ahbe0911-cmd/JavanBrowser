@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "Javan Tools",
+  "description": "تبدیل محلی ارقام فارسی، عربی و انگلیسی بدون دسترسی به سایت‌ها",
+  "version": "1.0.0",
+  "action": {"default_popup": "popup.html", "default_title": "تبدیل ارقام جوان"}
+}

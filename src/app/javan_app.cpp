@@ -4,6 +4,7 @@
 
 #include <windows.h>
 #include "browser/downloads.h"
+#include "extensions/window.h"
 #include "browser/tab_model.h"
 #include <algorithm>
 #include <filesystem>
@@ -223,6 +224,7 @@ public:
         toolbar_panel_->AddChildView(address_field_);
         toolbar_panel_->AddChildView(go_button_);
         toolbar_panel_->AddChildView(CreateToolbarButton(6, "↓ دانلود", "انتخاب مرورگر پیش‌فرض دانلود"));
+        toolbar_panel_->AddChildView(CreateToolbarButton(13, "افزونه‌ها", "پنجرهٔ جداگانهٔ افزونه‌ها  Ctrl+Shift+E"));
         toolbar_layout->SetFlexForView(address_field_, 1);
 
         workspace_panel_->AddChildView(browser_view_);
@@ -329,6 +331,7 @@ private:
         window->SetAccelerator(8, 'W', false, true, false, true);
         window->SetAccelerator(9, VK_TAB, true, true, false, true);
         window->SetAccelerator(10, VK_TAB, false, true, false, true);
+        window->SetAccelerator(13, 'E', true, true, false, true);
         window->SetAccelerator(12, VK_DELETE, true, true, false, true);
         window->SetAccelerator(11, 'L', false, true, false, true);
         for (int i = 0; i < 9; ++i)
@@ -466,6 +469,7 @@ private:
             case 8: CloseTab(tabs_.active()); break;
             case 9:
             case 10: tabs_.cycle(id == 9); ShowTab(tabs_.active()); break;
+            case 13: client_->OpenExtensions(); break;
             case 12: client_->EndSession(); break;
             case 11: address_field_->RequestFocus(); address_field_->SelectAll(false); break;
             case 1: if (browser->CanGoBack()) browser->GoBack(); break;
@@ -483,6 +487,10 @@ private:
         if (!browser_view_ || !address_field_) return;
         const std::string url = NormalizeAddress(input.ToString());
         if (url.empty()) return;
+        if (url == "chrome://extensions" || url == "chrome://extensions/") {
+            client_->OpenExtensions();
+            return;
+        }
         CefRefPtr<CefBrowser> browser = browser_view_->GetBrowser();
         if (browser && browser->GetMainFrame()) browser->GetMainFrame()->LoadURL(url);
     }
@@ -533,6 +541,10 @@ void JavanApp::OpenNewCustomerWindow() {
 
 void JavanApp::OnContextInitialized() {
     CEF_REQUIRE_UI_THREAD();
+    if (extension_window) {
+        extension_space::OpenWindow();
+        return;
+    }
     SessionManager::CleanupStaleSessions();
     OpenNewCustomerWindow();
 }
