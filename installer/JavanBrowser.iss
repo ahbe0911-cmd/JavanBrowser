@@ -19,6 +19,14 @@ OutputBaseFilename=JavanBrowser-Setup-v{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
+VersionInfoVersion={#MyAppVersion}.0
+AppPublisherURL=https://github.com/ahbe0911-cmd/JavanBrowser
+AppUpdatesURL=https://github.com/ahbe0911-cmd/JavanBrowser/releases/latest
+AppSupportURL=https://github.com/ahbe0911-cmd/JavanBrowser/issues
 PrivilegesRequired=admin
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
@@ -35,6 +43,8 @@ Source: "..\dist\JavanBrowser\*"; DestDir: "{app}"; Flags: ignoreversion recurse
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+Name: "{group}Check for updates"; Filename: "https://github.com/ahbe0911-cmd/JavanBrowser/releases/latest"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
