@@ -2,7 +2,7 @@ name: Build & Release Javan Browser v1.2.0 (Windows x64)
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "upgrade/v2.0.0" ]
     tags: [ "v*" ]
   workflow_dispatch:
 
@@ -19,6 +19,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Check dashboard JavaScript
+        run: node --check ui/dashboard/app.js
 
       - name: Download Latest Stable CEF (Windows x64)
         shell: pwsh
@@ -133,11 +136,10 @@ jobs:
           retention-days: 90
 
       - name: Publish public Windows download release
-        if: github.ref == 'refs/heads/main'
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          target_commitish: main
+          tag_name: ${{ github.ref_name }}
           name: Javan Browser v1.2.0
           files: |
             release/JavanBrowser-v1.2.0-Windows-x64.zip
