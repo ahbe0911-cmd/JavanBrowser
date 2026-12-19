@@ -162,6 +162,9 @@ public:
         }
         return false;
     }
+    void OnAfterUserAction(CefRefPtr<CefTextfield> field) override {
+        field->ApplyTextColor(0xFF102544, CefRange());
+    }
     CefSize GetPreferredSize(CefRefPtr<CefView> view) override {
         return CefSize(520, 38);
     }
@@ -248,10 +251,6 @@ public:
         address_field_->SetAccessibleName("نوار نشانی Javan Browser");
         address_field_->SetFontList("Vazirmatn, Segoe UI, 16px");
         address_field_->SetBackgroundColor(0xFFF2F7FF);
-        address_field_->SetTextColor(0xFF102544);
-        address_field_->SetPlaceholderTextColor(0xFF485F7E);
-        address_field_->SetSelectionTextColor(0xFFFFFFFF);
-        address_field_->SetSelectionBackgroundColor(0xFF1357BC);
     }
 
     cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }

@@ -161,6 +161,7 @@ void JavanClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
             address_field_->SetText("");
         } else {
             address_field_->SetText(url);
+            address_field_->ApplyTextColor(0xFF102544, CefRange());
         }
     }
 }
