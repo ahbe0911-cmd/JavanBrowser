@@ -1,5 +1,5 @@
 #define MyAppName "Javan Browser"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.0.1"
 #define MyAppPublisher "Javan Cafinet"
 #define MyAppExeName "JavanBrowser.exe"
 

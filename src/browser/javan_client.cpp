@@ -1,3 +1,4 @@
+#include "include/cef_task.h"
 #include "licensing/license_manager.h"
 #include "autofill/autofill_engine.h"
 #include "core/paths.h"
@@ -103,7 +104,40 @@ Dict OperatorCommand(const std::string& command, Dict input, CefRefPtr<CefBrowse
 
 namespace {
 int g_live_browser_count = 0;
-bool g_session_restart_pending = false;
+std::string MessengerDomain(const std::string& url) {
+    CefURLParts parts;
+    if (!CefParseURL(url, parts) || CefString(&parts.scheme) != "https") return {};
+    const auto host = CefString(&parts.host).ToString();
+    for (const std::string domain : {"rubika.ir", "eitaa.com", "shad.ir"}) {
+        if (host == domain || host.ends_with("." + domain)) return domain;
+    }
+    return {};
+}
+
+class RouteTask final : public CefTask {
+public:
+    RouteTask(std::weak_ptr<TabManager> tabs, CefRefPtr<CefBrowser> source, std::string url)
+        : tabs_(tabs), source_(source), url_(std::move(url)) {}
+    void Execute() override {
+        auto tabs = tabs_.lock();
+        if (tabs && source_->IsValid() && tabs->Active() && tabs->Active()->IsSame(source_))
+            tabs->Navigate(url_);
+    }
+private:
+    std::weak_ptr<TabManager> tabs_;
+    CefRefPtr<CefBrowser> source_;
+    std::string url_;
+    IMPLEMENT_REFCOUNTING(RouteTask);
+};
+
+class DnsWarmup final : public CefResolveCallback {
+public:
+    void OnResolveCompleted(cef_errorcode_t, const std::vector<CefString>&) override {
+        // Navigation always uses Chromium's normal resolver, including on failure.
+    }
+private:
+    IMPLEMENT_REFCOUNTING(DnsWarmup);
+};
 }
 
 JavanClient::JavanClient(std::filesystem::path session_dir, CefRefPtr<CefRequestContext> customer_context)
@@ -149,7 +183,7 @@ void JavanClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
 
 void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
-    if (g_session_restart_pending) g_session_restart_pending = false;
+
 
     browser_list_.push_back(browser);
     ++g_live_browser_count;
@@ -157,7 +191,7 @@ void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
 
 bool JavanClient::DoClose(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
-    if (session_closing_) return false;
+
     auto tabs = tabs_.lock();
     return tabs && tabs->CloseSingleTab(browser->GetIdentifier());
 }
@@ -181,17 +215,42 @@ void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
         window_ = nullptr;
         if (closing_window) closing_window->Close();
     }
-    if (g_live_browser_count == 0 && !g_session_restart_pending) CefQuitMessageLoop();
+    if (g_live_browser_count == 0) CefQuitMessageLoop();
 }
 
 bool JavanClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                  CefRefPtr<CefRequest> request, bool, bool) {
     CEF_REQUIRE_UI_THREAD();
-    // External links must never navigate the persistent operator profile.
-    if (!browser->GetHost()->GetRequestContext()->IsSame(CefRequestContext::GetGlobalContext()))
-        return false;
+    auto context = browser->GetHost()->GetRequestContext();
     const auto url = request->GetURL().ToString();
-    return !frame->IsMain() || !JavanApp::IsTrustedUiUrl(url) || !url.ends_with("?view=sidebar");
+    if (context->IsSame(CefRequestContext::GetGlobalContext()))
+        return !frame->IsMain() || !JavanApp::IsTrustedUiUrl(url) || !url.ends_with("?view=sidebar");
+    if (!frame->IsMain() || !(url.starts_with("https://") || url.starts_with("http://")))
+        return false;
+    if (!customer_context_ || (!context->IsSame(customer_context_) && !IsMessenger(context)))
+        return true;
+    const auto domain = MessengerDomain(url);
+    const auto it = messengers_.find(domain);
+    if ((domain.empty() && context->IsSame(customer_context_)) ||
+        (it != messengers_.end() && it->second && context->IsSame(it->second))) return false;
+    // Switch storage partitions outside the navigation callback. Never replay POSTs.
+    if (request->GetMethod() == "GET" && !request->GetPostData())
+        CefPostTask(TID_UI, new RouteTask(tabs_, browser, url));
+    return true;
+}
+
+bool JavanClient::IsMessenger(CefRefPtr<CefRequestContext> context) const {
+    for (const auto& entry : messengers_)
+        if (entry.second && context->IsSame(entry.second)) return true;
+    return false;
+}
+
+CefRefPtr<CefRequestContext> JavanClient::ContextFor(const std::string& url) {
+    const auto domain = MessengerDomain(url);
+    if (domain.empty()) return customer_context_;
+    auto& context = messengers_[domain];
+    if (!context) context = CefRequestContext::CreateContext(CefRequestContextSettings(), nullptr);
+    return context;
 }
 
 bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
@@ -202,7 +261,7 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
     if (source_process != PID_RENDERER || !browser || !frame ||
         !frame->IsMain() || !message) return false;
     if (!JavanApp::IsTrustedUiUrl(frame->GetURL().ToString())) return false;
-    if (session_closing_ || g_session_restart_pending) return true;
+
     if (message->GetName() == "javan_idm" || message->GetName() == "javan_operator") {
         if (!browser->GetHost()->GetRequestContext()->IsSame(CefRequestContext::GetGlobalContext()) ||
             !frame->GetURL().ToString().ends_with("?view=sidebar")) return true;
@@ -232,27 +291,42 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         frame->ExecuteJavaScript(script, frame->GetURL(), 0);
         return true;
     }
-    if (message->GetName() == "javan_navigate_main") {
-        CefRefPtr<CefListValue> arguments = message->GetArgumentList();
-        if (!arguments || arguments->GetSize() < 1 || arguments->GetType(0) != VTYPE_STRING)
+    auto tabs = tabs_.lock();
+    if (!tabs) return true;
+    const bool panel = browser->GetHost()->GetRequestContext()->IsSame(CefRequestContext::GetGlobalContext());
+    if (message->GetName() == "javan_navigate_main" || message->GetName() == "javan_warm_site") {
+        auto args = message->GetArgumentList();
+        if (!args || args->GetSize() != 1 || args->GetType(0) != VTYPE_STRING) return true;
+        const auto url = args->GetString(0).ToString();
+        CefURLParts parts;
+        if (!(url.starts_with("https://") || url.starts_with("http://")) ||
+            !CefParseURL(url, parts) || !parts.host.length || parts.username.length || parts.password.length)
             return true;
-        const std::string target = arguments->GetString(0).ToString();
-        const bool is_http = target.rfind("https://", 0) == 0 ||
-                             target.rfind("http://", 0) == 0;
-        if (is_http && main_browser_ && main_browser_->GetMainFrame()) {
-            main_browser_->GetHost()->SetFocus(true);
-            main_browser_->GetMainFrame()->LoadURL(target);
+        if (message->GetName() == "javan_navigate_main") {
+            tabs->Navigate(url);
+        } else if (panel && MessengerDomain(url).empty() && customer_context_) {
+            customer_context_->ResolveHost(CefString(&parts.origin), new DnsWarmup());
         }
         return true;
     }
-    if (message->GetName() == "javan_clear_customer_session") {
-        session_closing_ = true;
-        g_session_restart_pending = true;
-        JavanApp::OpenNewCustomerWindow();
-        const auto closing_browsers = browser_list_;
-        for (const auto& open_browser : closing_browsers) {
-            if (open_browser) open_browser->GetHost()->CloseBrowser(true);
+    if (message->GetName() == "javan_clear_customer_session" && panel) {
+        auto previous = customer_context_;
+        const auto old_dir = session_dir_;
+        auto fresh = SessionManager::Instance().CreateCustomerContext(session_dir_);
+        if (!fresh) {
+            frame->ExecuteJavaScript("window.siteResetDone(false)", frame->GetURL(), 0);
+            return true;
         }
+        customer_context_ = fresh;
+        if (!tabs->Open({}, fresh)) {
+            customer_context_ = previous;
+            session_dir_ = old_dir;
+            frame->ExecuteJavaScript("window.siteResetDone(false)", frame->GetURL(), 0);
+            return true;
+        }
+        tabs->CloseContext(previous);
+        SessionManager::Instance().ClearAndScheduleDelete(previous, old_dir);
+        frame->ExecuteJavaScript("window.siteResetDone(true)", frame->GetURL(), 0);
         return true;
     }
     return false;
@@ -272,8 +346,9 @@ bool JavanClient::OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFram
                                CefRefPtr<CefClient>& client, CefBrowserSettings&,
                                CefRefPtr<CefDictionaryValue>&, bool*) {
     CEF_REQUIRE_UI_THREAD();
-    if (session_closing_ || tabs_.expired() || !customer_context_ ||
-        !browser->GetHost()->GetRequestContext()->IsSame(customer_context_)) return true;
+    auto source = browser->GetHost()->GetRequestContext();
+    if (tabs_.expired() || !customer_context_ ||
+        (!source->IsSame(customer_context_) && !IsMessenger(source))) return true;
     // Keep Chromium's opener, POST body and JS window handle intact.
     client = this;
     return false;

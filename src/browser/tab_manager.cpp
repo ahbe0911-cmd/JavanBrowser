@@ -33,6 +33,7 @@ void TabManager::Add(CefRefPtr<CefBrowserView> view) {
     auto button = CefLabelButton::CreateLabelButton(buttons_, "برگه جدید");
     button->SetID(1000 + id);
     button->SetMinimumSize(CefSize(48, 32));
+    button->SetFontList("Vazirmatn, Segoe UI, 14px");
     bar_->AddChildView(button);
     tabs_.push_back({id, view, button});
     Select(id);
@@ -52,7 +53,10 @@ void TabManager::Select(int id) {
     for (const auto& tab : tabs_) {
         const bool current = tab.browser_id == id;
         tab.view->SetVisible(current);
-        tab.button->SetBackgroundColor(current ? 0xFF087F80 : 0xFF26334D);
+        tab.button->SetBackgroundColor(current ? 0xFFCAEAFF : 0xFFE6EEFB);
+        tab.button->SetEnabledTextColors(current ? 0xFF0046A4 : 0xFF334868);
+        tab.button->SetFontList(current ? "Vazirmatn, Segoe UI, Bold 14px" :
+                                         "Vazirmatn, Segoe UI, 14px");
     }
     workspace_->Layout();
     bar_->Layout();
@@ -116,4 +120,49 @@ bool TabManager::CanClose() {
         if (browser && !browser->GetHost()->TryCloseBrowser()) return false;
     }
     return true;
+}
+
+bool TabManager::Open(const std::string& url, CefRefPtr<CefRequestContext> context) {
+    if (closing_window_ || !factory_ || !context) return false;
+    auto before = tabs_.size();
+    Add(factory_(client_, weak_from_this(), context, url));
+    return tabs_.size() > before;
+}
+
+void TabManager::Navigate(const std::string& url) {
+    auto target = client_->ContextFor(url);
+    if (!target || closing_window_) return;
+    const bool messenger = !target->IsSame(client_->CustomerContext());
+    if (messenger) {
+        for (const auto& tab : tabs_) {
+            auto existing = tab.view->GetBrowser();
+            if (existing && existing->GetHost()->GetRequestContext()->IsSame(target)) {
+                Select(tab.browser_id);
+                if (url.find('/', 8) + 1 != url.size() && existing->GetMainFrame())
+                    existing->GetMainFrame()->LoadURL(url);
+                return;
+            }
+        }
+    }
+    auto active = Active();
+    if (!messenger && active && active->GetHost()->GetRequestContext()->IsSame(target) &&
+        active->GetMainFrame()) {
+        active->GetHost()->SetFocus(true);
+        active->GetMainFrame()->LoadURL(url);
+    } else {
+        Open(url, target);
+    }
+}
+
+void TabManager::CloseContext(CefRefPtr<CefRequestContext> context) {
+    std::vector<int> ids;
+    for (const auto& tab : tabs_) {
+        auto browser = tab.view->GetBrowser();
+        if (browser && browser->GetHost()->GetRequestContext()->IsSame(context)) {
+            browser->StopLoad();
+            ids.push_back(tab.browser_id);
+        }
+    }
+    for (int id : ids) Closed(id);
+    bar_->Layout();
 }

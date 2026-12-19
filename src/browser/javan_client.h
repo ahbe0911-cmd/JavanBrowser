@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <list>
+#include <map>
 #include <memory>
 class TabManager;
 #include <windows.h>
@@ -52,6 +53,7 @@ public:
     void SetActiveBrowser(CefRefPtr<CefBrowser> browser);
     void SetTabs(std::weak_ptr<TabManager> tabs) { tabs_ = tabs; }
     CefRefPtr<CefRequestContext> CustomerContext() const { return customer_context_; }
+    CefRefPtr<CefRequestContext> ContextFor(const std::string& url);
     bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, int,
                        const CefString&, const CefString&, CefLifeSpanHandler::WindowOpenDisposition,
                        bool, const CefPopupFeatures&, CefWindowInfo&,
@@ -73,7 +75,8 @@ public:
 private:
     CefRefPtr<CefRequestContext> customer_context_;
     std::weak_ptr<TabManager> tabs_;
-    bool session_closing_ = false;
+    std::map<std::string, CefRefPtr<CefRequestContext>> messengers_;
+    bool IsMessenger(CefRefPtr<CefRequestContext> context) const;
     std::list<CefRefPtr<CefBrowser>> browser_list_;
     std::filesystem::path session_dir_;
     CefRefPtr<CefTextfield> address_field_;

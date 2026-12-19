@@ -33,7 +33,7 @@ async function evaluate(page, expression) {
   const home = views.find(page => page.url.endsWith("/dashboard/index.html"));
   const panel = views.find(page => page.url.endsWith("/dashboard/index.html?view=sidebar"));
   assert(home && panel, "Both customer home and operator sidebar must load");
-  assert.equal(await evaluate(home, 'window.javanBridge.getAppVersion()'), "2.0.0");
+  assert.equal(await evaluate(home, 'window.javanBridge.getAppVersion()'), "2.0.1");
   assert.equal(await evaluate(home, 'typeof window.javanBridge.operatorRequest'), "undefined");
   assert.equal(await evaluate(panel, 'document.body.dataset.mode'), "sidebar");
   const report = await evaluate(panel, 'window.javanBridge.getDailyReport()');
@@ -53,4 +53,25 @@ async function evaluate(page, expression) {
   assert(after.some(p => p.id === home.id) && after.some(p => p.id === panel.id));
   assert(!after.some(p => p.id === added.id), "Popup did not close");
   console.log("Popup creation and independent close verified");
+  // Test target lifetimes offline. The runner blocks external messenger DNS.
+  const messages = [];
+  for (const domain of ["web.rubika.ir","web.eitaa.com","web.shad.ir"]) {
+    const before = await pages();
+    await evaluate(panel, 'window.javanBridge.navigateMain("https://' + domain + '/")');
+    await sleep(800);
+    const tab = (await pages()).find(p=>!before.some(old=>old.id === p.id));
+    assert(tab, "Dedicated tab missing for " + domain);
+    messages.push(tab.id);
+  }
+  await evaluate(panel, 'window.javanBridge.navigateMain("https://web.rubika.ir/")');
+  await sleep(400);
+  assert.equal((await pages()).length, after.length + 3, "Messenger shortcut opened a duplicate");
+  await evaluate(panel, 'window.javanBridge.clearCustomerSession()');
+  await sleep(1600);
+  const reset = await pages();
+  console.log("Tabs after ending site session",reset.map(p=>p.url));
+  assert(!reset.some(p=>p.id === home.id), "Old customer tab survived");
+  assert(reset.some(p=>p.url.endsWith("/dashboard/index.html")), "Fresh home missing");
+  for (const id of [panel.id,...messages]) assert(reset.some(p=>p.id===id), "Persistent tab lost");
+  console.log("All three messenger tabs and the sidebar survived website session reset");
 })().catch(err => { console.error(err); process.exitCode = 1; });

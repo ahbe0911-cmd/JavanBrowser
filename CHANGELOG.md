@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.1
+
+- Add nine dimensional toolbar icons, a light address field and larger Persian sidebar text.
+- Keep separate in-memory sessions for Rubika, Eitaa and Shad when ending website sessions.
+- Resolve site hosts on hover and skip redundant sidebar rendering on navigation.
+
 ## 2.0.0 Commercial Edition
 
 - Keep operator storage separate from temporary customer tabs and popup views.

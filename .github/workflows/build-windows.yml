@@ -1,4 +1,4 @@
-name: Build & Release Javan Browser v2.0.0 (Windows x64)
+name: Build & Release Javan Browser v2.0.1 (Windows x64)
 
 on:
   push:
@@ -108,7 +108,7 @@ jobs:
           }
           Copy-Item "dist/JavanBrowser" "dist/JavanBrowser-Portable" -Recurse
           Set-Content "dist/JavanBrowser-Portable/portable.flag" -Value "2" -Encoding ascii
-          Compress-Archive -Path "dist/JavanBrowser-Portable/*" -DestinationPath "release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip" -Force
+          Compress-Archive -Path "dist/JavanBrowser-Portable/*" -DestinationPath "release/JavanBrowser-Portable-v2.0.1-Windows-x64.zip" -Force
 
       - name: Validate staged browser distribution
         shell: pwsh
@@ -116,6 +116,7 @@ jobs:
           $root = "dist/JavanBrowser"
           if (Test-Path "$root/portable.flag") { throw "Installer contains portable flag" }
           $required = @("JavanBrowser.exe", "JavanBrowser.dll", "ui/assets/fonts/OFL.txt", "LICENSE", "THIRD_PARTY_NOTICES.txt", "CEF-LICENSE.txt", "CHROMIUM-LICENSE.txt", "libcef.dll", "icudtl.dat", "ui/dashboard/index.html", "ui/dashboard/app.js", "ui/dashboard/styles.css", "ui/assets/fonts/Vazirmatn.woff2")
+          1..9 | ForEach-Object { $required += "ui/assets/toolbar/$_.png" }
           foreach ($file in $required) {
             $path = Join-Path $root $file
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing distribution file: $file" }
@@ -136,12 +137,12 @@ jobs:
       - name: Verify release files
         shell: pwsh
         run: |
-          if (-not (Test-Path "release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
-          if (-not (Test-Path "release/JavanBrowser-Setup-v2.0.0.exe")) { throw "Installer EXE missing." }
+          if (-not (Test-Path "release/JavanBrowser-Portable-v2.0.1-Windows-x64.zip")) { throw "Portable ZIP missing." }
+          if (-not (Test-Path "release/JavanBrowser-Setup-v2.0.1.exe")) { throw "Installer EXE missing." }
 
-          $setup = Get-Item "release/JavanBrowser-Setup-v2.0.0.exe"
+          $setup = Get-Item "release/JavanBrowser-Setup-v2.0.1.exe"
           if ($setup.Length -lt 1MB) { throw "Installer unexpectedly small" }
-          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip").Path)
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path "release/JavanBrowser-Portable-v2.0.1-Windows-x64.zip").Path)
           try {
             $entries = @{}
             foreach ($entry in $zip.Entries) { $entries[$entry.FullName.Replace([char]92,[char]47)] = $entry.Length }
@@ -157,8 +158,8 @@ jobs:
         shell: pwsh
         run: |
           $smoke = Join-Path $env:RUNNER_TEMP "JavanPortable"
-          Expand-Archive "release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip" -DestinationPath $smoke
-          $app = Start-Process "$smoke/JavanBrowser.exe" -WorkingDirectory $smoke -ArgumentList "--remote-debugging-port=9231" -PassThru
+          Expand-Archive "release/JavanBrowser-Portable-v2.0.1-Windows-x64.zip" -DestinationPath $smoke
+          $app = Start-Process "$smoke/JavanBrowser.exe" -WorkingDirectory $smoke -ArgumentList '--remote-debugging-port=9231 --host-resolver-rules="MAP web.rubika.ir ~NOTFOUND, MAP web.eitaa.com ~NOTFOUND, MAP web.shad.ir ~NOTFOUND"'  -PassThru
           try {
             for ($n = 0; $n -lt 60; $n++) {
               Start-Sleep -Seconds 1
@@ -189,10 +190,10 @@ jobs:
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: JavanBrowser-v2.0.0-Windows-x64
+          name: JavanBrowser-v2.0.1-Windows-x64
           path: |
-            release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v2.0.0.exe
+            release/JavanBrowser-Portable-v2.0.1-Windows-x64.zip
+            release/JavanBrowser-Setup-v2.0.1.exe
           if-no-files-found: error
           retention-days: 90
 
@@ -201,9 +202,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: Javan Browser v2.0.0
+          name: Javan Browser v2.0.1
           files: |
-            release/JavanBrowser-Portable-v2.0.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v2.0.0.exe
+            release/JavanBrowser-Portable-v2.0.1-Windows-x64.zip
+            release/JavanBrowser-Setup-v2.0.1.exe
           generate_release_notes: true
           fail_on_unmatched_files: true

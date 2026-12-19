@@ -1,3 +1,6 @@
+#include <fstream>
+#include <iterator>
+#include "include/cef_image.h"
 #include "browser/tab_manager.h"
 #include "app/javan_app.h"
 #include "browser/javan_client.h"
@@ -92,6 +95,13 @@ public:
         }
         if (name == "getAppVersion") {
             retval = CefV8Value::CreateString(JAVAN_VERSION);
+            return true;
+        }
+        if (name == "warmSite" && browser_ && arguments.size() == 1 && arguments[0]->IsString()) {
+            auto msg = CefProcessMessage::Create("javan_warm_site");
+            msg->GetArgumentList()->SetString(0, arguments[0]->GetStringValue());
+            browser_->GetMainFrame()->SendProcessMessage(PID_BROWSER, msg);
+            retval = CefV8Value::CreateBool(true);
             return true;
         }
         if (name == "idmSetting" && browser_) {
@@ -236,8 +246,12 @@ public:
         address_field_->SetID(100);
         address_field_->SetPlaceholderText("جستجو یا نشانی وب را وارد کنید");
         address_field_->SetAccessibleName("نوار نشانی Javan Browser");
-        address_field_->SetFontList("Vazirmatn, Segoe UI, 14px");
-        address_field_->SetBackgroundColor(0xFF111827);
+        address_field_->SetFontList("Vazirmatn, Segoe UI, 16px");
+        address_field_->SetBackgroundColor(0xFFF2F7FF);
+        address_field_->SetTextColor(0xFF102544);
+        address_field_->SetPlaceholderTextColor(0xFF485F7E);
+        address_field_->SetSelectionTextColor(0xFFFFFFFF);
+        address_field_->SetSelectionBackgroundColor(0xFF1357BC);
     }
 
     cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
@@ -259,11 +273,12 @@ public:
         CefBoxLayoutSettings toolbar_settings;
         toolbar_settings.horizontal = 1;
         toolbar_settings.default_flex = 0;
-        toolbar_settings.between_child_spacing = 7;
+        toolbar_settings.between_child_spacing = 4;
+        toolbar_settings.inside_border_insets = CefInsets(3, 8, 3, 8);
         toolbar_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
         CefRefPtr<CefBoxLayout> toolbar_layout = toolbar_panel_->SetToBoxLayout(toolbar_settings);
 
-        toolbar_panel_->SetBackgroundColor(0xFF172033);
+        toolbar_panel_->SetBackgroundColor(0xFFFDFEFF);
         workspace_panel_->SetBackgroundColor(0xFF0B1220);
         root_panel_->SetBackgroundColor(0xFF0B1220);
         toolbar_panel_->AddChildView(back_button_);
@@ -278,12 +293,18 @@ public:
         toolbar_panel_->AddChildView(CreateToolbarButton(7, "PDF", "ذخیره صفحه به صورت PDF"));
         window->SetAccelerator(6, 'P', false, true, false, true);
         auto bar = CefPanel::CreatePanel(nullptr);
+        bar->SetBackgroundColor(0xFFE6EEFB);
         bar->SetToBoxLayout(toolbar_settings);
         bar->AddChildView(CreateToolbarButton(8, "+", "برگه جدید"));
         bar->AddChildView(CreateToolbarButton(9, "×", "بستن برگه جاری"));
         root_panel_->AddChildView(bar);
         root_layout->SetFlexForView(bar, 0);
         tabs_ = std::make_shared<TabManager>(workspace_panel_, bar, button_handler_, client_);
+        tabs_->SetFactory([](CefRefPtr<JavanClient> client, std::weak_ptr<TabManager> tabs,
+                             CefRefPtr<CefRequestContext> context, const std::string& url) {
+            return CefBrowserView::CreateBrowserView(client, url.empty() ? GetDashboardUrl() : url,
+                CefBrowserSettings(), nullptr, context, new JavanBrowserViewDelegate(false, tabs));
+        });
         client_->SetTabs(tabs_);
         workspace_panel_->AddChildView(sidebar_browser_view_);
 
@@ -337,8 +358,19 @@ private:
         button->SetID(id);
         button->SetTooltipText(tooltip);
         button->SetFontList("Vazirmatn, Segoe UI, 15px");
-        button->SetMinimumSize(CefSize(42, 38));
-        button->SetBackgroundColor(0xFF26334D);
+        button->SetAccessibleName(tooltip);
+        button->SetMinimumSize(CefSize(44, 40));
+        button->SetBackgroundColor(0xFFF4F8FF);
+        button->SetEnabledTextColors(0xFF142D54);
+        const auto path = javan::core::GetExecutableDir() / L"ui/assets/toolbar" /
+                          (std::to_wstring(id) + L".png");
+        std::ifstream file(path, std::ios::binary);
+        const std::string png((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        auto icon = CefImage::CreateImage();
+        if (!png.empty() && icon->AddPNG(2.0f, png.data(), png.size())) {
+            button->SetText("");
+            button->SetImage(CEF_BUTTON_STATE_NORMAL, icon);
+        }
         return button;
     }
 
@@ -354,7 +386,7 @@ private:
             case 1: if (browser->CanGoBack()) browser->GoBack(); break;
             case 2: if (browser->CanGoForward()) browser->GoForward(); break;
             case 3: browser->Reload(); break;
-            case 4: browser->GetMainFrame()->LoadURL(GetDashboardUrl()); break;
+            case 4: tabs_->Navigate(GetDashboardUrl()); break;
             case 5: Navigate(address_field_->GetText()); break;
             case 6: browser->GetHost()->Print(); break;
             case 7:
@@ -370,15 +402,11 @@ private:
         if (!tabs_ || !address_field_) return;
         const std::string url = NormalizeAddress(input.ToString());
         if (url.empty()) return;
-        CefRefPtr<CefBrowser> browser = tabs_->Active();
-        if (browser && browser->GetMainFrame()) browser->GetMainFrame()->LoadURL(url);
+        tabs_->Navigate(url);
     }
 
     void NewTab() {
-        if (!client_->CustomerContext()) return;
-        tabs_->Add(CefBrowserView::CreateBrowserView(client_, GetDashboardUrl(),
-            CefBrowserSettings(), nullptr, client_->CustomerContext(),
-            new JavanBrowserViewDelegate(false, tabs_)));
+        tabs_->Open({}, client_->CustomerContext());
     }
 
     std::shared_ptr<TabManager> tabs_;
@@ -446,6 +474,8 @@ void JavanApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
                      V8_PROPERTY_ATTRIBUTE_READONLY);
     if (url == GetSidebarUrl()) {
         bridge->SetValue("operatorRequest", CefV8Value::CreateFunction("operatorRequest", handler),
+                         V8_PROPERTY_ATTRIBUTE_READONLY);
+        bridge->SetValue("warmSite", CefV8Value::CreateFunction("warmSite", handler),
                          V8_PROPERTY_ATTRIBUTE_READONLY);
         bridge->SetValue("idmSetting", CefV8Value::CreateFunction("idmSetting", handler),
                          V8_PROPERTY_ATTRIBUTE_READONLY);

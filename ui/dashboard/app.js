@@ -185,12 +185,22 @@ let view="all",editingId=null,toastTimer=null;
 function toast(message){$("toast").textContent=message;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2200)}
 function categoryTone(category){const c=CATEGORIES.find(x=>x.name===category);return TONES[c?c.tone:"slate"]}
 function categoryIcon(category){const c=CATEGORIES.find(x=>x.name===category);return $svg(c?c.icon:"grid")}
-function addRecent(id){recent=[id,...recent.filter(x=>String(x)!==String(id))].slice(0,12);save("javan_recent_v2",recent)}
-function openSite(site){addRecent(site.id);if(window.javanBridge&&typeof window.javanBridge.navigateMain==="function"){window.javanBridge.navigateMain(site.url)}else{toast("ارتباط با پنجره اصلی مرورگر برقرار نیست.")}render()}
+function addRecent(id){recent=[id,...recent.filter(x=>String(x)!==String(id))].slice(0,12)}
+function openSite(site){addRecent(site.id);if(window.javanBridge&&typeof window.javanBridge.navigateMain==="function"){window.javanBridge.navigateMain(site.url)}else{toast("ارتباط با پنجره اصلی مرورگر برقرار نیست.")}if(view==="recent")render()}
 function makeAction(label,symbol,cls,handler){const b=document.createElement("button");b.type="button";b.className="site-action "+cls;b.textContent=symbol;b.title=label;b.setAttribute("aria-label",label);b.onclick=event=>{event.stopPropagation();handler()};return b}
 function makeSiteRow(site){
  const row=document.createElement("div");row.className="site-row";
  const open=document.createElement("button");open.type="button";open.className="site-open";open.onclick=()=>openSite(site);
+ let timer;
+ const warm=()=>{
+   clearTimeout(timer);
+   timer=setTimeout(()=>{
+     if(open.isConnected)window.javanBridge?.warmSite?.(site.url);
+   },100);
+ };
+ open.onpointerenter=warm;
+ open.onfocus=warm;
+ open.onpointerleave=open.onblur=open.onpointerdown=()=>clearTimeout(timer);
  const icon=document.createElement("span");icon.className="site-symbol";icon.textContent=site.icon||"🌐";const tone=categoryTone(site.category);icon.style.setProperty("--site-tone",tone[0]);icon.style.setProperty("--site-tone-bg",tone[1]);
  const copy=document.createElement("span");copy.className="site-copy";const name=document.createElement("b");name.textContent=site.name;const domain=document.createElement("small");domain.textContent=host(site.url);copy.append(name,domain);open.append(icon,copy);
  const actions=document.createElement("div");actions.className="site-actions";
@@ -264,19 +274,34 @@ $("restoreFile").onchange=event=>{
   }catch(_){toast("فایل پشتیبان معتبر نیست.")}event.target.value="";
  };reader.readAsText(file);
 };
-$("clearSessionBtn").onclick=()=>{
- if(!confirm("نشست مشتری پایان یابد و کوکی‌های آن پاک شوند؟"))return;
- if(window.javanBridge&&typeof window.javanBridge.clearCustomerSession==="function")window.javanBridge.clearCustomerSession();
- else toast("ارتباط با مرورگر برقرار نیست.");
+window.siteResetDone = ok => {
+  $("clearSessionBtn").disabled = false;
+  if (!ok) return toast("نشست قبلی هنوز باز است. دوباره تلاش کنید.");
+  recent = [];
+  view = "all";
+  $("siteSearch").value = "";
+  $("customerForm").reset();
+  $("paymentForm").reset();
+  $("customerList").replaceChildren();
+  if ($("operator").open) $("operator").close();
+  render();
+  toast("نشست سایت‌ها پایان یافت. پیام‌رسان‌ها باز ماندند.");
+};
+$("clearSessionBtn").onclick = () => {
+  if (!confirm("تمام تب‌ها و ورودهای سایت‌ها پاک شوند؟\nروبیکا، ایتا و شاد باز می‌مانند و مشتری بعدی به حساب‌های باز دسترسی دارد.")) return;
+  if (!window.javanBridge?.clearCustomerSession) return toast("ارتباط با مرورگر برقرار نیست.");
+  $("clearSessionBtn").disabled = true;
+  window.javanBridge.clearCustomerSession();
 };
 initCategorySelect();render();
 const messengerBar=document.createElement("section");
 messengerBar.setAttribute("aria-label","پیام‌رسان‌های ایرانی");
-messengerBar.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 0";
+messengerBar.className="messengers";
 for(const [name,url,color] of [["روبیکا","https://web.rubika.ir/","#497de8"],["ایتا","https://web.eitaa.com/","#c76b16"],["شاد","https://web.shad.ir/","#16856e"]]){
  const button=document.createElement("button");
  button.type="button";button.textContent=name;button.title=url;
- button.style.cssText="border:0;border-radius:9px;padding:10px 4px;color:white;font:inherit;cursor:pointer;background:"+color;
+ button.style.setProperty("--brand",color);
+ button.title=name+" · با پایان نشست سایت‌ها باز می‌ماند";
  button.onclick=()=>{if(window.javanBridge&&typeof window.javanBridge.navigateMain==="function")window.javanBridge.navigateMain(url);else toast("ارتباط با مرورگر برقرار نیست.")};
  messengerBar.appendChild(button);
 }
