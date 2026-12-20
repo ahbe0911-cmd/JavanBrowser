@@ -12,6 +12,9 @@ const CATEGORIES=[
 {name:"ثبت احوال و پست",tone:"pink",icon:"mail"},
 {name:"املاک و مسکن",tone:"teal",icon:"landmark"},
 {name:"کسب‌وکار و مجوزها",tone:"amber",icon:"receipt"},
+{"name":"کار و رفاه اجتماعی","icon":"shield","tone":"teal"},
+{"name":"بورس و سرمایه","icon":"receipt","tone":"green"},
+{"name":"بازنشستگان","icon":"shield","tone":"blue"},
 {name:"سایر خدمات",tone:"slate",icon:"grid"}];
 const DEFAULTS=[
 {id:"gov",name:"پنجره ملی خدمات دولت",url:"https://my.gov.ir",category:"سامانه‌های دولتی",icon:"🏛️",favorite:true},
@@ -35,6 +38,22 @@ const DEFAULTS=[
 {"id":"mojavez","name":"درگاه ملی مجوزها","url":"https://mojavez.ir/","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false},
 {"id":"identity","name":"سازمان ثبت احوال","url":"https://sabteahval.ir/","category":"ثبت احوال و پست","icon":"📮","favorite":false},
 {"id":"sana","name":"سامانه ثنا","url":"https://sana.adliran.ir/","category":"سامانه‌های قضایی","icon":"⚖️","favorite":false}];
+DEFAULTS.push({"id":"labor","name":"روابط کار","url":"https://srk.mcls.gov.ir/","category":"کار و رفاه اجتماعی","icon":"🛡️","favorite":false},
+{"id":"homejobs","name":"مشاغل خانگی","url":"https://smkh.mcls.gov.ir/","category":"کار و رفاه اجتماعی","icon":"🛡️","favorite":false},
+{"id":"welfare","name":"ارتباطات مردمی وزارت کار","url":"https://zrm.mcls.gov.ir/","category":"کار و رفاه اجتماعی","icon":"🛡️","favorite":false},
+{"id":"sejam","name":"سجام","url":"https://www.sejam.ir/","category":"بورس و سرمایه","icon":"📈","favorite":false},
+{"id":"ddn","name":"درگاه ذینفعان بازار سرمایه","url":"https://ddn.csdiran.ir/","category":"بورس و سرمایه","icon":"📈","favorite":false},
+{"id":"cspf","name":"صندوق بازنشستگی کشوری","url":"https://www.cspf.ir/","category":"بازنشستگان","icon":"👤","favorite":false},
+{"id":"sajad","name":"سجاد امور دانشجویان","url":"https://portal.saorg.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"azad","name":"آموزشیار","url":"https://edu.iau.ac.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"pnu","name":"گلستان پیام نور","url":"https://reg1.pnu.ac.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"swf","name":"صندوق رفاه دانشجویان","url":"https://refah.swf.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"tvto","name":"آموزش فنی و حرفه‌ای","url":"https://portaltvto.com/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"books","name":"کتاب درسی","url":"https://irtextbook.com/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"housing","name":"طرح‌های حمایتی مسکن","url":"https://saman.mrud.ir/","category":"املاک و مسکن","icon":"🏠","favorite":false},
+{"id":"inbr","name":"مقررات ملی ساختمان","url":"https://inbr.ir/","category":"املاک و مسکن","icon":"🏠","favorite":false},
+{"id":"asnaf","name":"نوین اصناف","url":"https://novin.iranianasnaf.ir/","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false},
+{"id":"setad","name":"تدارکات الکترونیکی دولت","url":"https://setadiran.ir/","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false});
 const $=id=>document.getElementById(id);
 const ICONS={
 landmark:'<path d="M3 10h18M5 10v9m4-9v9m6-9v9m4-9v9M3 21h18M12 3 2 8h20L12 3Z"/>',
@@ -55,6 +74,14 @@ function normalizeUrl(raw){let value=String(raw||"").trim();if(!value)return "";
 function host(url){try{return new URL(url).hostname.replace(/^www\./,"")}catch(_){return url}}
 let sites=load("javan_systems_v2",null);
 if(!Array.isArray(sites)){const old=load("javan_systems",null);sites=Array.isArray(old)?old.map(s=>Object.assign({icon:"🌐",favorite:false},s)):DEFAULTS.slice();save("javan_systems_v2",sites)}
+// One-time catalog migration: preserve edits, favorites and existing custom entries.
+if(load("javan_catalog_revision",0)<3){
+ const ids=new Set(sites.map(s=>String(s.id)));
+ const urls=new Set(sites.map(s=>normalizeUrl(s.url)));
+ sites=sites.concat(DEFAULTS.filter(s=>!ids.has(String(s.id))&&!urls.has(normalizeUrl(s.url))));
+ save("javan_systems_v2",sites);
+ save("javan_catalog_revision",3);
+}
 let recent=load("javan_recent_v2",[]);if(!Array.isArray(recent))recent=[];
 let view="all",editingId=null,toastTimer=null;
 function toast(message){$("toast").textContent=message;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2200)}
