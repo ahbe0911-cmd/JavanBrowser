@@ -10,6 +10,8 @@ const CATEGORIES=[
 {name:"آموزش و دانشگاه",tone:"cyan",icon:"graduation"},
 {name:"خدمات خودرو",tone:"orange",icon:"car"},
 {name:"ثبت احوال و پست",tone:"pink",icon:"mail"},
+{name:"املاک و مسکن",tone:"teal",icon:"landmark"},
+{name:"کسب‌وکار و مجوزها",tone:"amber",icon:"receipt"},
 {name:"سایر خدمات",tone:"slate",icon:"grid"}];
 const DEFAULTS=[
 {id:"gov",name:"پنجره ملی خدمات دولت",url:"https://my.gov.ir",category:"سامانه‌های دولتی",icon:"🏛️",favorite:true},
@@ -20,7 +22,19 @@ const DEFAULTS=[
 {id:"medu",name:"پنجره واحد آموزش و پرورش",url:"https://my.medu.ir",category:"آموزش و دانشگاه",icon:"📚",favorite:false},
 {id:"sakha",name:"سامانه سخا پلیس",url:"https://sakha.epolice.ir",category:"خدمات خودرو",icon:"🚘",favorite:false},
 {id:"post",name:"دریافت گواهی کد پستی",url:"https://gnaf2.post.ir",category:"ثبت احوال و پست",icon:"📮",favorite:false},
-{id:"cbi",name:"بانک مرکزی",url:"https://www.cbi.ir",category:"خدمات بانکی",icon:"🏦",favorite:false}];
+{id:"cbi",name:"بانک مرکزی",url:"https://www.cbi.ir",category:"خدمات بانکی",icon:"🏦",favorite:false},
+{"id":"plate","name":"نوبت تعویض پلاک","url":"https://nobatdehi.epolice.ir/P10/","category":"خدمات خودرو","icon":"🚘","favorite":false},
+{"id":"ikco","name":"ایران خودرو","url":"https://esale.ikco.ir/","category":"خدمات خودرو","icon":"🚘","favorite":false},
+{"id":"saipa","name":"سایپا","url":"https://saipa.iranecar.com/public/home","category":"خدمات خودرو","icon":"🚘","favorite":false},
+{"id":"loan","name":"وام ازدواج و فرزندآوری","url":"https://ve.cbi.ir/","category":"خدمات بانکی","icon":"🏦","favorite":false},
+{"id":"hesam","name":"سامانه حسام","url":"https://hesam.cis.centralbank.ir/","category":"خدمات بانکی","icon":"🏦","favorite":false},
+{"id":"samt","name":"خدمات کارفرمایان تأمین اجتماعی","url":"https://samt.tamin.ir/portal/login","category":"بیمه و تأمین اجتماعی","icon":"🛡️","favorite":false},
+{"id":"sport","name":"بیمه ورزشی","url":"https://athlete.ifsm.ir/login","category":"بیمه و تأمین اجتماعی","icon":"🛡️","favorite":false},
+{"id":"azmoon","name":"آزمون دانشگاه آزاد","url":"https://azmoon.iau.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"amlak","name":"املاک و اسکان","url":"https://amlak.mrud.ir/","category":"املاک و مسکن","icon":"🏠","favorite":false},
+{"id":"mojavez","name":"درگاه ملی مجوزها","url":"https://mojavez.ir/","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false},
+{"id":"identity","name":"سازمان ثبت احوال","url":"https://sabteahval.ir/","category":"ثبت احوال و پست","icon":"📮","favorite":false},
+{"id":"sana","name":"سامانه ثنا","url":"https://sana.adliran.ir/","category":"سامانه‌های قضایی","icon":"⚖️","favorite":false}];
 const $=id=>document.getElementById(id);
 const ICONS={
 landmark:'<path d="M3 10h18M5 10v9m4-9v9m6-9v9m4-9v9M3 21h18M12 3 2 8h20L12 3Z"/>',
@@ -133,8 +147,8 @@ $("clearSessionBtn").onclick=()=>{
 initCategorySelect();render();
 const messengerBar=document.createElement("section");
 messengerBar.setAttribute("aria-label","پیام‌رسان‌های ایرانی");
-messengerBar.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 0";
-for(const [name,url,color] of [["روبیکا","https://web.rubika.ir/","#497de8"],["ایتا","https://web.eitaa.com/","#c76b16"],["شاد","https://web.shad.ir/","#16856e"]]){
+messengerBar.style.cssText="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px 0";
+for(const [name,url,color] of [["روبیکا","https://web.rubika.ir/","#497de8"],["ایتا","https://web.eitaa.com/","#c76b16"],["شاد","https://web.shad.ir/","#16856e"],["بله","https://web.bale.ai/","#008b83"]]){
  const button=document.createElement("button");
  button.type="button";button.textContent=name;button.title=url;
  button.style.cssText="border:0;border-radius:9px;padding:10px 4px;color:white;font:inherit;cursor:pointer;background:"+color;
