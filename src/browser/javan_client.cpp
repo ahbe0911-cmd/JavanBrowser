@@ -2,6 +2,8 @@
 #include "app/javan_app.h"
 #include "profiles/session_manager.h"
 
+#include <algorithm>
+#include <windows.h>
 #include "include/cef_app.h"
 #include "include/cef_values.h"
 #include "include/wrapper/cef_helpers.h"
@@ -87,6 +89,34 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
     CEF_REQUIRE_UI_THREAD();
     if (source_process != PID_RENDERER || !browser || !frame ||
         !frame->IsMain() || !message) return false;
+    // Validate privileged IPC in the browser process, not only in the renderer.
+    if (message->GetName() != "javan_navigate_main" &&
+        message->GetName() != "javan_clear_customer_session") return false;
+    wchar_t executable[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) return true;
+    const auto local = (std::filesystem::path(executable).parent_path() /
+                        L"ui" / L"dashboard" / L"index.html").u8string();
+    std::string url = "file:///";
+    constexpr char hex[] = "0123456789ABCDEF";
+    for (unsigned char ch : local) {
+        if (ch == '\\') ch = '/';
+        if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+            (ch >= '0' && ch <= '9') || ch == '/' || ch == ':' ||
+            ch == '-' || ch == '_' || ch == '.' || ch == '~') {
+            url.push_back(static_cast<char>(ch));
+        } else {
+            url.push_back('%');
+            url.push_back(hex[ch >> 4]);
+            url.push_back(hex[ch & 15]);
+        }
+    }
+    const auto sender_url = frame->GetURL().ToString();
+    if (sender_url != url && sender_url != url + "?view=sidebar") return true;
+    if (std::none_of(browser_list_.begin(), browser_list_.end(),
+                     [&](const auto& item) { return item && item->IsSame(browser); }))
+        return true;
+    if (g_session_restart_pending) return true;
     if (message->GetName() == "javan_navigate_main") {
         CefRefPtr<CefListValue> arguments = message->GetArgumentList();
         if (!arguments || arguments->GetSize() < 1 || arguments->GetType(0) != VTYPE_STRING)
@@ -101,12 +131,10 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         return true;
     }
     if (message->GetName() == "javan_clear_customer_session") {
-        CefRefPtr<CefRequestContext> old_context = browser->GetHost()->GetRequestContext();
-        const std::filesystem::path old_dir = session_dir_;
         g_session_restart_pending = true;
         JavanApp::OpenNewCustomerWindow();
-        SessionManager::Instance().ClearAndScheduleDelete(old_context, old_dir);
-        for (const auto& open_browser : browser_list_) {
+        const auto closing_browsers = browser_list_;
+        for (const auto& open_browser : closing_browsers) {
             if (open_browser) open_browser->GetHost()->CloseBrowser(true);
         }
         return true;
