@@ -160,11 +160,39 @@ std::vector<CustomerProfile> DbManager::ListCustomerProfiles() {
 }
 
 std::optional<CustomerProfile> DbManager::GetCustomerProfile(int id) {
-    auto all = ListCustomerProfiles();
-    for (const auto& item : all) {
-        if (item.id == id) return item;
+    if (!db_) return std::nullopt;
+    const char* sql = "SELECT id, first_name, last_name, national_code_enc, mobile_enc, "
+                      "birth_date_enc, address_enc, postal_code_enc FROM autofill_profiles WHERE id = ?";
+    sqlite3_stmt* stmt = nullptr;
+    if (sqlite3_prepare_v2(db_, sql, -1, &stmt, nullptr) != SQLITE_OK)
+        return std::nullopt;
+    sqlite3_bind_int(stmt, 1, id);
+    std::optional<CustomerProfile> result;
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        auto read = [&](int column) {
+            const auto* value = sqlite3_column_text(stmt, column);
+            return value ? std::string(reinterpret_cast<const char*>(value)) : std::string{};
+        };
+        CustomerProfile p;
+        p.id = sqlite3_column_int(stmt, 0);
+        p.first_name = read(1);
+        p.last_name = read(2);
+        auto nc = DpapiCrypto::DecryptFromBase64(read(3));
+        auto mobile = DpapiCrypto::DecryptFromBase64(read(4));
+        auto birth = DpapiCrypto::DecryptFromBase64(read(5));
+        auto address = DpapiCrypto::DecryptFromBase64(read(6));
+        auto postal = DpapiCrypto::DecryptFromBase64(read(7));
+        if (nc && mobile && birth && address && postal) {
+            p.national_code = *nc;
+            p.mobile = *mobile;
+            p.birth_date = *birth;
+            p.address = *address;
+            p.postal_code = *postal;
+            result = std::move(p);
+        }
     }
-    return std::nullopt;
+    sqlite3_finalize(stmt);
+    return result;
 }
 
 bool DbManager::DeleteCustomerProfile(int id) {

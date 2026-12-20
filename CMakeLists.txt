@@ -9,6 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CEF_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/cef")
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CEF_ROOT}/cmake")
 
+set(USE_SANDBOX ON CACHE BOOL "Require Chromium sandbox" FORCE)
 find_package(CEF REQUIRED)
 
 # Register the real CEF import library for Debug and Release.
@@ -36,7 +37,7 @@ set(JAVAN_SOURCES
     third_party/sqlite/sqlite3.c
 )
 
-add_executable(JavanBrowser WIN32 ${JAVAN_SOURCES})
+add_library(JavanBrowser SHARED ${JAVAN_SOURCES})
 
 target_include_directories(JavanBrowser PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -45,7 +46,7 @@ target_include_directories(JavanBrowser PRIVATE
 )
 
 # اعمال تنظیمات استاندارد ویندوز و Runtime Library منطبق با CEF
-SET_EXECUTABLE_TARGET_PROPERTIES(JavanBrowser)
+SET_LIBRARY_TARGET_PROPERTIES(JavanBrowser)
 add_dependencies(JavanBrowser libcef_dll_wrapper)
 
 target_link_libraries(JavanBrowser PRIVATE
@@ -54,6 +55,13 @@ target_link_libraries(JavanBrowser PRIVATE
     crypt32
     gdi32
     ${CEF_STANDARD_LIBS}
+)
+
+# CEF M138+ sandbox bootstrap loads the same-named client DLL.
+add_custom_command(TARGET JavanBrowser POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${CEF_BINARY_DIR}/bootstrap.exe"
+    "${CMAKE_CURRENT_BINARY_DIR}/JavanBrowser.exe"
 )
 
 # کپی خودکار فایل‌های DLL و Resources کرومیوم در کنار JavanBrowser.exe

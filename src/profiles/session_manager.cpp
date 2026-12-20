@@ -2,7 +2,6 @@
 
 #include <windows.h>
 #include <shlobj.h>
-#include <chrono>
 #include "include/cef_cookie.h"
 #include "include/cef_request_context_handler.h"
 #include "include/wrapper/cef_helpers.h"
@@ -34,12 +33,11 @@ std::filesystem::path SessionManager::GetSessionsRootDir() const {
 CefRefPtr<CefRequestContext> SessionManager::CreateCustomerContext(
     std::filesystem::path& out_session_dir) {
     CEF_REQUIRE_UI_THREAD();
-    const auto timestamp = std::chrono::system_clock::now().time_since_epoch().count();
-    out_session_dir = GetSessionsRootDir() / (L"customer_" + std::to_wstring(timestamp));
-    std::filesystem::create_directories(out_session_dir);
+    // Use an in-memory request context for transient customer browsing.
+    // No persistent cache directory is assigned to the customer context.
+    out_session_dir.clear();
 
     CefRequestContextSettings settings;
-    CefString(&settings.cache_path).FromWString(out_session_dir.wstring());
     settings.persist_session_cookies = false;
     return CefRequestContext::CreateContext(settings, nullptr);
 }

@@ -5,6 +5,8 @@
 #include "app/javan_app.h"
 #include "database/db_manager.h"
 #include "include/cef_app.h"
+#include "include/cef_sandbox_win.h"
+#include "include/cef_version_info.h"
 
 namespace {
 
@@ -27,16 +29,17 @@ std::filesystem::path GetExecutableDir() {
 
 }  // namespace
 
-int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
-                      LPTSTR lpCmdLine, int nCmdShow) {
-    UNREFERENCED_PARAMETER(hPrevInstance);
+CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance, LPWSTR lpCmdLine,
+    int nCmdShow, void* sandbox_info, cef_version_info_t* version_info) {
+    UNREFERENCED_PARAMETER(version_info);
     UNREFERENCED_PARAMETER(lpCmdLine);
     UNREFERENCED_PARAMETER(nCmdShow);
 
     // Dispatch Chromium subprocesses before browser-only filesystem and font work.
     CefMainArgs main_args(hInstance);
     CefRefPtr<JavanApp> app(new JavanApp());
-    const int exit_code = CefExecuteProcess(main_args, app.get(), nullptr);
+    if (!sandbox_info) return 1;
+    const int exit_code = CefExecuteProcess(main_args, app.get(), sandbox_info);
     if (exit_code >= 0) return exit_code;
 
     const std::filesystem::path font_path =
@@ -46,9 +49,9 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         AddFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr) > 0;
 
     CefSettings settings;
-    settings.no_sandbox = true;
+    settings.no_sandbox = false;
     settings.multi_threaded_message_loop = false;
-    settings.persist_session_cookies = true;
+    settings.persist_session_cookies = false;
 
     const std::filesystem::path user_data_dir = GetUserDataDir();
     const std::filesystem::path browser_cache_dir = user_data_dir / L"BrowserCache";
@@ -61,12 +64,17 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     CefString(&settings.log_file).FromWString(log_path.wstring());
     settings.log_severity = LOGSEVERITY_WARNING;
 
-    if (!CefInitialize(main_args, settings, app.get(), nullptr)) {
+    if (!CefInitialize(main_args, settings, app.get(), sandbox_info)) {
         if (native_font_loaded) RemoveFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr);
         return 1;
     }
 
-    javan::db::DbManager::Instance().Initialize(user_data_dir / L"javan_browser.db");
+    if (!javan::db::DbManager::Instance().Initialize(user_data_dir / L"javan_browser.db")) {
+        MessageBoxW(nullptr, L"Unable to initialize the Javan Browser database.",
+                    L"Javan Browser", MB_OK | MB_ICONERROR);
+        // CEF may already have created windows; run its normal close lifecycle.
+        // Do not call CefShutdown while live browser instances remain.
+    }
     CefRunMessageLoop();
     CefShutdown();
     javan::db::DbManager::Instance().Close();

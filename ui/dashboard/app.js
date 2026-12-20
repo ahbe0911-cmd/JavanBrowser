@@ -10,6 +10,11 @@ const CATEGORIES=[
 {name:"آموزش و دانشگاه",tone:"cyan",icon:"graduation"},
 {name:"خدمات خودرو",tone:"orange",icon:"car"},
 {name:"ثبت احوال و پست",tone:"pink",icon:"mail"},
+{name:"املاک و مسکن",tone:"teal",icon:"landmark"},
+{name:"کسب‌وکار و مجوزها",tone:"amber",icon:"receipt"},
+{"name":"کار و رفاه اجتماعی","icon":"shield","tone":"teal"},
+{"name":"بورس و سرمایه","icon":"receipt","tone":"green"},
+{"name":"بازنشستگان","icon":"shield","tone":"blue"},
 {name:"سایر خدمات",tone:"slate",icon:"grid"}];
 const DEFAULTS=[
 {id:"gov",name:"پنجره ملی خدمات دولت",url:"https://my.gov.ir",category:"سامانه‌های دولتی",icon:"🏛️",favorite:true},
@@ -20,7 +25,61 @@ const DEFAULTS=[
 {id:"medu",name:"پنجره واحد آموزش و پرورش",url:"https://my.medu.ir",category:"آموزش و دانشگاه",icon:"📚",favorite:false},
 {id:"sakha",name:"سامانه سخا پلیس",url:"https://sakha.epolice.ir",category:"خدمات خودرو",icon:"🚘",favorite:false},
 {id:"post",name:"دریافت گواهی کد پستی",url:"https://gnaf2.post.ir",category:"ثبت احوال و پست",icon:"📮",favorite:false},
-{id:"cbi",name:"بانک مرکزی",url:"https://www.cbi.ir",category:"خدمات بانکی",icon:"🏦",favorite:false}];
+{id:"cbi",name:"بانک مرکزی",url:"https://www.cbi.ir",category:"خدمات بانکی",icon:"🏦",favorite:false},
+{"id":"plate","name":"نوبت تعویض پلاک","url":"https://nobatdehi.epolice.ir/P10/","category":"خدمات خودرو","icon":"🚘","favorite":false},
+{"id":"ikco","name":"ایران خودرو","url":"https://esale.ikco.ir/","category":"خدمات خودرو","icon":"🚘","favorite":false},
+{"id":"saipa","name":"سایپا","url":"https://saipa.iranecar.com/public/home","category":"خدمات خودرو","icon":"🚘","favorite":false},
+{"id":"loan","name":"وام ازدواج و فرزندآوری","url":"https://ve.cbi.ir/","category":"خدمات بانکی","icon":"🏦","favorite":false},
+{"id":"hesam","name":"سامانه حسام","url":"https://hesam.cis.centralbank.ir/","category":"خدمات بانکی","icon":"🏦","favorite":false},
+{"id":"samt","name":"خدمات کارفرمایان تأمین اجتماعی","url":"https://samt.tamin.ir/portal/login","category":"بیمه و تأمین اجتماعی","icon":"🛡️","favorite":false},
+{"id":"sport","name":"بیمه ورزشی","url":"https://athlete.ifsm.ir/login","category":"بیمه و تأمین اجتماعی","icon":"🛡️","favorite":false},
+{"id":"azmoon","name":"آزمون دانشگاه آزاد","url":"https://azmoon.iau.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"amlak","name":"املاک و اسکان","url":"https://amlak.mrud.ir/","category":"املاک و مسکن","icon":"🏠","favorite":false},
+{"id":"mojavez","name":"درگاه ملی مجوزها","url":"https://mojavez.ir/","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false},
+{"id":"identity","name":"سازمان ثبت احوال","url":"https://sabteahval.ir/","category":"ثبت احوال و پست","icon":"📮","favorite":false},
+{"id":"sana","name":"سامانه ثنا","url":"https://sana.adliran.ir/","category":"سامانه‌های قضایی","icon":"⚖️","favorite":false}];
+DEFAULTS.push({"id":"labor","name":"روابط کار","url":"https://srk.mcls.gov.ir/","category":"کار و رفاه اجتماعی","icon":"🛡️","favorite":false},
+{"id":"homejobs","name":"مشاغل خانگی","url":"https://smkh.mcls.gov.ir/","category":"کار و رفاه اجتماعی","icon":"🛡️","favorite":false},
+{"id":"welfare","name":"ارتباطات مردمی وزارت کار","url":"https://zrm.mcls.gov.ir/","category":"کار و رفاه اجتماعی","icon":"🛡️","favorite":false},
+{"id":"sejam","name":"سجام","url":"https://www.sejam.ir/","category":"بورس و سرمایه","icon":"📈","favorite":false},
+{"id":"ddn","name":"درگاه ذینفعان بازار سرمایه","url":"https://ddn.csdiran.ir/","category":"بورس و سرمایه","icon":"📈","favorite":false},
+{"id":"cspf","name":"صندوق بازنشستگی کشوری","url":"https://www.cspf.ir/","category":"بازنشستگان","icon":"👤","favorite":false},
+{"id":"sajad","name":"سجاد امور دانشجویان","url":"https://portal.saorg.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"azad","name":"آموزشیار","url":"https://edu.iau.ac.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"pnu","name":"گلستان پیام نور","url":"https://reg1.pnu.ac.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"swf","name":"صندوق رفاه دانشجویان","url":"https://refah.swf.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"tvto","name":"آموزش فنی و حرفه‌ای","url":"https://portaltvto.com/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"books","name":"کتاب درسی","url":"https://irtextbook.com/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"housing","name":"طرح‌های حمایتی مسکن","url":"https://saman.mrud.ir/","category":"املاک و مسکن","icon":"🏠","favorite":false},
+{"id":"inbr","name":"مقررات ملی ساختمان","url":"https://inbr.ir/","category":"املاک و مسکن","icon":"🏠","favorite":false},
+{"id":"asnaf","name":"نوین اصناف","url":"https://novin.iranianasnaf.ir/","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false},
+{"id":"setad","name":"تدارکات الکترونیکی دولت","url":"https://setadiran.ir/","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false});
+DEFAULTS.push(
+{"id":"mikhak","name":"میخک – خدمات کنسولی","url":"https://mikhak.mfa.gov.ir/","category":"سامانه‌های دولتی","icon":"🌐","favorite":false,"source":"https://mikhak.mfa.gov.ir/form/landing.xhtml"},
+{"id":"sabtman","name":"ثبت من – خدمات ثبت اسناد","url":"https://my.ssaa.ir/","category":"سامانه‌های قضایی","icon":"⚖️","favorite":false,"source":"https://www.taksafir.com/wp-content/uploads/2023/08/1396733622myssaa-help.pdf"},
+{"id":"sahim","name":"سهیم – خدمات هویتی ثبت احوال","url":"https://sahim.sabteahval.ir/","category":"ثبت احوال و پست","icon":"🪪","favorite":false,"source":"https://sahim.sabteahval.ir/"},
+{"id":"hemayat","name":"حمایت – دهک‌بندی و یارانه","url":"https://hemayat.mcls.gov.ir/","category":"کار و رفاه اجتماعی","icon":"🛡️","favorite":false,"source":"https://hemayat.mcls.gov.ir/"},
+{"id":"tracking","name":"رهگیری مرسولات پستی","url":"https://tracking.post.ir/","category":"ثبت احوال و پست","icon":"📦","favorite":false,"source":"https://tracking.post.ir/"},
+{"id":"ntsw","name":"سامانه جامع تجارت ایران","url":"https://www.ntsw.ir/","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false,"source":"https://www.ntsw.ir/"}
+);
+DEFAULTS.push(
+{"id":"centinsur","name":"بیمه مرکزی – استعلام بیمه‌نامه","url":"https://www.centinsur.ir/","category":"بیمه و تأمین اجتماعی","icon":"🛡️","favorite":false},
+{"id":"ihio","name":"بیمه سلامت – خدمات شهروندی","url":"https://eservices.ihio.gov.ir/esc/","category":"بیمه و تأمین اجتماعی","icon":"🩺","favorite":false},
+{"id":"company","name":"ثبت شرکت‌ها – پیشخوان ثبت من","url":"https://my.ssaa.ir/portal/company","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false},
+{"id":"codal","name":"کدال – اطلاع‌رسانی ناشران بورس","url":"https://www.codal.ir/","category":"بورس و سرمایه","icon":"📈","favorite":false},
+{"id":"postcomplaint","name":"پیگیری شکایت پستی","url":"https://eop.post.ir/","category":"ثبت احوال و پست","icon":"📮","favorite":false},
+{"id":"amriye","name":"امریه وزارت علوم","url":"https://amriye.msrt.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"simin","name":"سیمین – سامانه هدفمندی یارانه‌ها","url":"https://simin.hadafmandi.ir/","category":"کار و رفاه اجتماعی","icon":"🛡️","favorite":false},
+{"id":"travelcurrency","name":"ارز مسافرتی مرکز مبادله","url":"https://travel.ice.ir/","category":"خدمات بانکی","icon":"🏦","favorite":false},
+{"id":"haj","name":"حج من – ثبت‌نام حج","url":"https://my.haj.ir/","category":"سایر خدمات","icon":"🕋","favorite":false},
+{"id":"pensionservices","name":"خدمات الکترونیکی بازنشستگی کشوری","url":"https://eservices.cspf.ir/Auth-api","category":"بازنشستگان","icon":"👤","favorite":false},
+{"id":"emt","name":"درخواست تأییدیه مدارک تحصیلی","url":"https://emt.medu.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"ttac","name":"تیتک – اصالت فرآورده‌های سلامت","url":"https://www.ttac.ir/","category":"بیمه و تأمین اجتماعی","icon":"🩺","favorite":false},
+{"id":"employment","name":"جست‌وجوی شغل وزارت کار","url":"https://shoghl.mcls.gov.ir/","category":"کار و رفاه اجتماعی","icon":"🛡️","favorite":false},
+{"id":"khodnevis","name":"خودنویس – ثبت قرارداد املاک","url":"https://khodnevis.mrud.ir/","category":"املاک و مسکن","icon":"🏠","favorite":false},
+{"id":"ncr","name":"ثبت احوال – تغییر نشانی و خانوار","url":"https://ncr.ir/","category":"ثبت احوال و پست","icon":"🪪","favorite":false},
+{"id":"codesehat","name":"کد صحت مدارک دانشگاهی","url":"https://codesehat.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false}
+);
 const $=id=>document.getElementById(id);
 const ICONS={
 landmark:'<path d="M3 10h18M5 10v9m4-9v9m6-9v9m4-9v9M3 21h18M12 3 2 8h20L12 3Z"/>',
@@ -37,16 +96,25 @@ const TONES={blue:["#82a5ff","#82a5ff1c"],green:["#6dd5a2","#6dd5a21c"],teal:["#
 const $svg=(name)=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[name]||ICONS.grid)+'</svg>';
 function load(key,fallback){try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw):fallback}catch(_){return fallback}}
 function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch(_){toast("ذخیره‌سازی در این محیط در دسترس نیست.")}}
-function normalizeUrl(raw){let value=String(raw||"").trim();if(!value)return "";if(!/^https?:\/\//i.test(value))value="https://"+value.replace(/^\/+/, "");try{const url=new URL(value);return url.protocol==="http:"||url.protocol==="https:"?url.href:""}catch(_){return ""}}
+function normalizeUrl(raw){let value=String(raw||"").trim();if(!value)return "";if(!/^https?:\/\//i.test(value))value="https://"+value.replace(/^\/+/, "");try{const url=new URL(value);return (url.protocol==="http:"||url.protocol==="https:")&&!url.username&&!url.password?url.href:""}catch(_){return ""}}
 function host(url){try{return new URL(url).hostname.replace(/^www\./,"")}catch(_){return url}}
 let sites=load("javan_systems_v2",null);
 if(!Array.isArray(sites)){const old=load("javan_systems",null);sites=Array.isArray(old)?old.map(s=>Object.assign({icon:"🌐",favorite:false},s)):DEFAULTS.slice();save("javan_systems_v2",sites)}
-let recent=load("javan_recent_v2",[]);if(!Array.isArray(recent))recent=[];
+// One-time catalog migration: preserve edits, favorites and existing custom entries.
+if(load("javan_catalog_revision",0)<5){
+ const ids=new Set(sites.map(s=>String(s.id)));
+ const urls=new Set(sites.map(s=>normalizeUrl(s.url)));
+ sites=sites.concat(DEFAULTS.filter(s=>!ids.has(String(s.id))&&!urls.has(normalizeUrl(s.url))));
+ save("javan_systems_v2",sites);
+ save("javan_catalog_revision",5);
+}
+// Recent visits are customer-session data, never persisted in the office profile.
+let recent=[];try{localStorage.removeItem("javan_recent_v2")}catch(_){}
 let view="all",editingId=null,toastTimer=null;
 function toast(message){$("toast").textContent=message;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2200)}
 function categoryTone(category){const c=CATEGORIES.find(x=>x.name===category);return TONES[c?c.tone:"slate"]}
 function categoryIcon(category){const c=CATEGORIES.find(x=>x.name===category);return $svg(c?c.icon:"grid")}
-function addRecent(id){recent=[id,...recent.filter(x=>String(x)!==String(id))].slice(0,12);save("javan_recent_v2",recent)}
+function addRecent(id){recent=[id,...recent.filter(x=>String(x)!==String(id))].slice(0,12)}
 function openSite(site){addRecent(site.id);if(window.javanBridge&&typeof window.javanBridge.navigateMain==="function"){window.javanBridge.navigateMain(site.url)}else{toast("ارتباط با پنجره اصلی مرورگر برقرار نیست.")}render()}
 function makeAction(label,symbol,cls,handler){const b=document.createElement("button");b.type="button";b.className="site-action "+cls;b.textContent=symbol;b.title=label;b.setAttribute("aria-label",label);b.onclick=event=>{event.stopPropagation();handler()};return b}
 function makeSiteRow(site){
@@ -57,7 +125,7 @@ function makeSiteRow(site){
  const actions=document.createElement("div");actions.className="site-actions";
  actions.append(makeAction("نشانک",site.favorite?"★":"☆","favorite"+(site.favorite?" active":""),()=>{site.favorite=!site.favorite;persist();render()}));
  actions.append(makeAction("ویرایش","✎","edit",()=>openModal(site)));
- actions.append(makeAction("حذف","×","delete",()=>{if(!confirm("سامانه «"+site.name+"» حذف شود؟"))return;sites=sites.filter(x=>String(x.id)!==String(site.id));recent=recent.filter(x=>String(x)!==String(site.id));persist();save("javan_recent_v2",recent);render();toast("سامانه حذف شد.")}));
+ actions.append(makeAction("حذف","×","delete",()=>{if(!confirm("سامانه «"+site.name+"» حذف شود؟"))return;sites=sites.filter(x=>String(x.id)!==String(site.id));recent=recent.filter(x=>String(x)!==String(site.id));persist();render();toast("سامانه حذف شد.")}));
  row.append(open,actions);return row;
 }
 function persist(){save("javan_systems_v2",sites)}
@@ -111,17 +179,18 @@ $("siteModal").onclick=event=>{if(event.target===$("siteModal"))closeModal()};
 $("siteSearch").addEventListener("input",render);
 document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{view=button.dataset.view;$("siteSearch").value="";render()}));
 $("backupBtn").onclick=()=>{
- const blob=new Blob([JSON.stringify({version:2,systems:sites,recent:recent},null,2)],{type:"application/json"});
+ const blob=new Blob([JSON.stringify({version:2,systems:sites},null,2)],{type:"application/json"});
  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="javan-browser-sites-backup.json";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);toast("فایل پشتیبان آماده شد.");
 };
 $("restoreBtn").onclick=()=>$("restoreFile").click();
 $("restoreFile").onchange=event=>{
  const file=event.target.files&&event.target.files[0];if(!file)return;
+ if(file.size>2*1024*1024){toast("حجم فایل پشتیبان بیش از حد مجاز است.");event.target.value="";return}
  const reader=new FileReader();reader.onload=()=>{
   try{const data=JSON.parse(String(reader.result||""));if(!Array.isArray(data.systems))throw new Error("invalid");
    const valid=data.systems.filter(s=>s&&typeof s.name==="string"&&normalizeUrl(s.url)).map(s=>Object.assign({},s,{url:normalizeUrl(s.url),favorite:!!s.favorite,icon:s.icon||"🌐"}));
    if(!confirm("پشتیبان شامل "+valid.length+" سامانه است. فهرست فعلی جایگزین شود؟"))return;
-   sites=valid;recent=Array.isArray(data.recent)?data.recent:[];persist();save("javan_recent_v2",recent);render();toast("پشتیبان بازیابی شد.");
+   sites=valid;recent=[];persist();render();toast("پشتیبان بازیابی شد.");
   }catch(_){toast("فایل پشتیبان معتبر نیست.")}event.target.value="";
  };reader.readAsText(file);
 };
@@ -133,12 +202,14 @@ $("clearSessionBtn").onclick=()=>{
 initCategorySelect();render();
 const messengerBar=document.createElement("section");
 messengerBar.setAttribute("aria-label","پیام‌رسان‌های ایرانی");
-messengerBar.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 0";
-for(const [name,url,color] of [["روبیکا","https://web.rubika.ir/","#497de8"],["ایتا","https://web.eitaa.com/","#c76b16"],["شاد","https://web.shad.ir/","#16856e"]]){
+messengerBar.className="messenger-launcher";
+for(const [name,service,url,mark] of [["روبیکا","rubika","https://web.rubika.ir/","ر"],["شاد","shad","https://web.shad.ir/","ش"],["ایتا","eitaa","https://web.eitaa.com/","ا"],["بله","bale","https://web.bale.ai/","ب"]]){
  const button=document.createElement("button");
- button.type="button";button.textContent=name;button.title=url;
- button.style.cssText="border:0;border-radius:9px;padding:10px 4px;color:white;font:inherit;cursor:pointer;background:"+color;
- button.onclick=()=>{if(window.javanBridge&&typeof window.javanBridge.navigateMain==="function")window.javanBridge.navigateMain(url);else toast("ارتباط با مرورگر برقرار نیست.")};
+ button.type="button";button.className="messenger-launch";button.title=url;
+ const icon=document.createElement("span");icon.textContent=mark;icon.className="messenger-mark";
+ const label=document.createElement("span");label.textContent=name;
+ button.append(icon,label);
+ button.onclick=()=>{if(window.javanBridge&&typeof window.javanBridge.openMessenger==="function")window.javanBridge.openMessenger(service);else toast("ارتباط با پنجره پیام‌رسان برقرار نیست.")};
  messengerBar.appendChild(button);
 }
 $("siteSearch").closest(".sidebar-tools").prepend(messengerBar);
