@@ -48,7 +48,7 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     CefSettings settings;
     settings.no_sandbox = true;
     settings.multi_threaded_message_loop = false;
-    settings.persist_session_cookies = true;
+    settings.persist_session_cookies = false;
 
     const std::filesystem::path user_data_dir = GetUserDataDir();
     const std::filesystem::path browser_cache_dir = user_data_dir / L"BrowserCache";
@@ -66,7 +66,12 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         return 1;
     }
 
-    javan::db::DbManager::Instance().Initialize(user_data_dir / L"javan_browser.db");
+    if (!javan::db::DbManager::Instance().Initialize(user_data_dir / L"javan_browser.db")) {
+        MessageBoxW(nullptr, L"Unable to initialize the Javan Browser database.",
+                    L"Javan Browser", MB_OK | MB_ICONERROR);
+        // CEF may already have created windows; run its normal close lifecycle.
+        // Do not call CefShutdown while live browser instances remain.
+    }
     CefRunMessageLoop();
     CefShutdown();
     javan::db::DbManager::Instance().Close();
