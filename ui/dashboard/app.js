@@ -62,6 +62,24 @@ DEFAULTS.push(
 {"id":"tracking","name":"رهگیری مرسولات پستی","url":"https://tracking.post.ir/","category":"ثبت احوال و پست","icon":"📦","favorite":false,"source":"https://tracking.post.ir/"},
 {"id":"ntsw","name":"سامانه جامع تجارت ایران","url":"https://www.ntsw.ir/","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false,"source":"https://www.ntsw.ir/"}
 );
+DEFAULTS.push(
+{"id":"centinsur","name":"بیمه مرکزی – استعلام بیمه‌نامه","url":"https://www.centinsur.ir/","category":"بیمه و تأمین اجتماعی","icon":"🛡️","favorite":false},
+{"id":"ihio","name":"بیمه سلامت – خدمات شهروندی","url":"https://eservices.ihio.gov.ir/esc/","category":"بیمه و تأمین اجتماعی","icon":"🩺","favorite":false},
+{"id":"company","name":"ثبت شرکت‌ها – پیشخوان ثبت من","url":"https://my.ssaa.ir/portal/company","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false},
+{"id":"codal","name":"کدال – اطلاع‌رسانی ناشران بورس","url":"https://www.codal.ir/","category":"بورس و سرمایه","icon":"📈","favorite":false},
+{"id":"postcomplaint","name":"پیگیری شکایت پستی","url":"https://eop.post.ir/","category":"ثبت احوال و پست","icon":"📮","favorite":false},
+{"id":"amriye","name":"امریه وزارت علوم","url":"https://amriye.msrt.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"simin","name":"سیمین – سامانه هدفمندی یارانه‌ها","url":"https://simin.hadafmandi.ir/","category":"کار و رفاه اجتماعی","icon":"🛡️","favorite":false},
+{"id":"travelcurrency","name":"ارز مسافرتی مرکز مبادله","url":"https://travel.ice.ir/","category":"خدمات بانکی","icon":"🏦","favorite":false},
+{"id":"haj","name":"حج من – ثبت‌نام حج","url":"https://my.haj.ir/","category":"سایر خدمات","icon":"🕋","favorite":false},
+{"id":"pensionservices","name":"خدمات الکترونیکی بازنشستگی کشوری","url":"https://eservices.cspf.ir/Auth-api","category":"بازنشستگان","icon":"👤","favorite":false},
+{"id":"emt","name":"درخواست تأییدیه مدارک تحصیلی","url":"https://emt.medu.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false},
+{"id":"ttac","name":"تیتک – اصالت فرآورده‌های سلامت","url":"https://www.ttac.ir/","category":"بیمه و تأمین اجتماعی","icon":"🩺","favorite":false},
+{"id":"employment","name":"جست‌وجوی شغل وزارت کار","url":"https://shoghl.mcls.gov.ir/","category":"کار و رفاه اجتماعی","icon":"🛡️","favorite":false},
+{"id":"khodnevis","name":"خودنویس – ثبت قرارداد املاک","url":"https://khodnevis.mrud.ir/","category":"املاک و مسکن","icon":"🏠","favorite":false},
+{"id":"ncr","name":"ثبت احوال – تغییر نشانی و خانوار","url":"https://ncr.ir/","category":"ثبت احوال و پست","icon":"🪪","favorite":false},
+{"id":"codesehat","name":"کد صحت مدارک دانشگاهی","url":"https://codesehat.ir/","category":"آموزش و دانشگاه","icon":"🎓","favorite":false}
+);
 const $=id=>document.getElementById(id);
 const ICONS={
 landmark:'<path d="M3 10h18M5 10v9m4-9v9m6-9v9m4-9v9M3 21h18M12 3 2 8h20L12 3Z"/>',
@@ -83,14 +101,15 @@ function host(url){try{return new URL(url).hostname.replace(/^www\./,"")}catch(_
 let sites=load("javan_systems_v2",null);
 if(!Array.isArray(sites)){const old=load("javan_systems",null);sites=Array.isArray(old)?old.map(s=>Object.assign({icon:"🌐",favorite:false},s)):DEFAULTS.slice();save("javan_systems_v2",sites)}
 // One-time catalog migration: preserve edits, favorites and existing custom entries.
-if(load("javan_catalog_revision",0)<4){
+if(load("javan_catalog_revision",0)<5){
  const ids=new Set(sites.map(s=>String(s.id)));
  const urls=new Set(sites.map(s=>normalizeUrl(s.url)));
  sites=sites.concat(DEFAULTS.filter(s=>!ids.has(String(s.id))&&!urls.has(normalizeUrl(s.url))));
  save("javan_systems_v2",sites);
- save("javan_catalog_revision",4);
+ save("javan_catalog_revision",5);
 }
-let recent=load("javan_recent_v2",[]);if(!Array.isArray(recent))recent=[];
+// Recent visits are customer-session data, never persisted in the office profile.
+let recent=[];try{localStorage.removeItem("javan_recent_v2")}catch(_){}
 let view="all",editingId=null,toastTimer=null;
 function toast(message){$("toast").textContent=message;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2200)}
 function categoryTone(category){const c=CATEGORIES.find(x=>x.name===category);return TONES[c?c.tone:"slate"]}
@@ -106,7 +125,7 @@ function makeSiteRow(site){
  const actions=document.createElement("div");actions.className="site-actions";
  actions.append(makeAction("نشانک",site.favorite?"★":"☆","favorite"+(site.favorite?" active":""),()=>{site.favorite=!site.favorite;persist();render()}));
  actions.append(makeAction("ویرایش","✎","edit",()=>openModal(site)));
- actions.append(makeAction("حذف","×","delete",()=>{if(!confirm("سامانه «"+site.name+"» حذف شود؟"))return;sites=sites.filter(x=>String(x.id)!==String(site.id));recent=recent.filter(x=>String(x)!==String(site.id));persist();save("javan_recent_v2",recent);render();toast("سامانه حذف شد.")}));
+ actions.append(makeAction("حذف","×","delete",()=>{if(!confirm("سامانه «"+site.name+"» حذف شود؟"))return;sites=sites.filter(x=>String(x.id)!==String(site.id));recent=recent.filter(x=>String(x)!==String(site.id));persist();render();toast("سامانه حذف شد.")}));
  row.append(open,actions);return row;
 }
 function persist(){save("javan_systems_v2",sites)}
@@ -160,7 +179,7 @@ $("siteModal").onclick=event=>{if(event.target===$("siteModal"))closeModal()};
 $("siteSearch").addEventListener("input",render);
 document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{view=button.dataset.view;$("siteSearch").value="";render()}));
 $("backupBtn").onclick=()=>{
- const blob=new Blob([JSON.stringify({version:2,systems:sites,recent:recent},null,2)],{type:"application/json"});
+ const blob=new Blob([JSON.stringify({version:2,systems:sites},null,2)],{type:"application/json"});
  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="javan-browser-sites-backup.json";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);toast("فایل پشتیبان آماده شد.");
 };
 $("restoreBtn").onclick=()=>$("restoreFile").click();
@@ -171,7 +190,7 @@ $("restoreFile").onchange=event=>{
   try{const data=JSON.parse(String(reader.result||""));if(!Array.isArray(data.systems))throw new Error("invalid");
    const valid=data.systems.filter(s=>s&&typeof s.name==="string"&&normalizeUrl(s.url)).map(s=>Object.assign({},s,{url:normalizeUrl(s.url),favorite:!!s.favorite,icon:s.icon||"🌐"}));
    if(!confirm("پشتیبان شامل "+valid.length+" سامانه است. فهرست فعلی جایگزین شود؟"))return;
-   sites=valid;recent=Array.isArray(data.recent)?data.recent:[];persist();save("javan_recent_v2",recent);render();toast("پشتیبان بازیابی شد.");
+   sites=valid;recent=[];persist();render();toast("پشتیبان بازیابی شد.");
   }catch(_){toast("فایل پشتیبان معتبر نیست.")}event.target.value="";
  };reader.readAsText(file);
 };

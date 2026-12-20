@@ -112,6 +112,8 @@ jobs:
             if ((Get-Item -LiteralPath $path).Length -eq 0) { throw "Empty distribution file: $file" }
           }
           if (-not (Get-ChildItem "$root/locales" -Filter "*.pak" -File)) { throw "Chromium locales missing." }
+          node tests/catalog.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw "Catalog validation failed." }
           node --check "$root/ui/dashboard/app.js"
           if ($LASTEXITCODE -ne 0) { throw "Dashboard JavaScript syntax check failed." }
 
@@ -125,6 +127,9 @@ jobs:
             $p.Refresh()
             if ($p.HasExited) { throw "Browser quit during startup with exit code $($p.ExitCode)." }
             if ($p.MainWindowHandle -eq 0) { throw "No browser window appeared." }
+            $processes = Get-Process -Name JavanBrowser -ErrorAction SilentlyContinue
+            $memory = ($processes | Measure-Object WorkingSet64 -Sum).Sum
+            Write-Host "Startup processes: $($processes.Count); combined working set: $([math]::Round($memory / 1MB, 1)) MB"
             [void]$p.CloseMainWindow()
             if (-not $p.WaitForExit(20000)) { throw "Browser did not close cleanly." }
           } finally {

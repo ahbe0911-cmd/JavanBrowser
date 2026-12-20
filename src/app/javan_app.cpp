@@ -173,6 +173,13 @@ private:
     IMPLEMENT_REFCOUNTING(MessengerViewDelegate);
 };
 
+class MobileFooterDelegate : public CefViewDelegate {
+public:
+    CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(1, 12); }
+private:
+    IMPLEMENT_REFCOUNTING(MobileFooterDelegate);
+};
+
 class MessengerWindowDelegate : public CefWindowDelegate {
 public:
     MessengerWindowDelegate(CefRefPtr<CefBrowserView> view, std::string name)
@@ -192,6 +199,8 @@ public:
         settings.horizontal = 0;
         settings.default_flex = 0;
         settings.between_child_spacing = 6;
+        settings.inside_border_horizontal_spacing = 8;
+        settings.inside_border_vertical_spacing = 8;
         auto layout = window->SetToBoxLayout(settings);
         window->SetBackgroundColor(0xFF063D33);
         auto controls = CefPanel::CreatePanel(nullptr);
@@ -218,8 +227,7 @@ public:
             button->SetBackgroundColor(0xFF15765F);
             controls->AddChildView(button);
         }
-        auto footer = CefPanel::CreatePanel(nullptr);
-        footer->SetSize(CefSize(1, 10));
+        auto footer = CefPanel::CreatePanel(new MobileFooterDelegate());
         footer->SetBackgroundColor(0xFF15765F);
         window->AddChildView(controls);
         window->AddChildView(view_);
@@ -267,7 +275,7 @@ public:
         address_field_->SetPlaceholderText("جستجو یا نشانی وب را وارد کنید");
         address_field_->SetAccessibleName("نوار نشانی Javan Browser");
         address_field_->SetFontList("Vazirmatn, Segoe UI, 14px");
-        address_field_->SetBackgroundColor(0xFF111827);
+        address_field_->SetBackgroundColor(0xFF102D27);
     }
 
     cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
@@ -293,9 +301,9 @@ public:
         toolbar_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
         CefRefPtr<CefBoxLayout> toolbar_layout = toolbar_panel_->SetToBoxLayout(toolbar_settings);
 
-        toolbar_panel_->SetBackgroundColor(0xFF172033);
-        workspace_panel_->SetBackgroundColor(0xFF0B1220);
-        root_panel_->SetBackgroundColor(0xFF0B1220);
+        toolbar_panel_->SetBackgroundColor(0xFF0A473B);
+        workspace_panel_->SetBackgroundColor(0xFF081E19);
+        root_panel_->SetBackgroundColor(0xFF081E19);
         toolbar_panel_->AddChildView(back_button_);
         toolbar_panel_->AddChildView(forward_button_);
         toolbar_panel_->AddChildView(reload_button_);
@@ -357,7 +365,7 @@ private:
         button->SetTooltipText(tooltip);
         button->SetFontList("Vazirmatn, Segoe UI, 15px");
         button->SetMinimumSize(CefSize(42, 38));
-        button->SetBackgroundColor(0xFF26334D);
+        button->SetBackgroundColor(0xFF17614F);
         return button;
     }
 
@@ -426,7 +434,7 @@ void JavanApp::OpenNewCustomerWindow() {
     std::filesystem::path session_dir;
     CefRefPtr<CefRequestContext> customer_context =
         SessionManager::Instance().CreateCustomerContext(session_dir);
-    CefRefPtr<JavanClient> client(new JavanClient(session_dir));
+    CefRefPtr<JavanClient> client(new JavanClient(session_dir, customer_context, GetSidebarUrl()));
     CefBrowserSettings browser_settings;
     CefRefPtr<JavanBrowserViewDelegate> main_view_delegate =
         new JavanBrowserViewDelegate(false);
@@ -436,7 +444,8 @@ void JavanApp::OpenNewCustomerWindow() {
         client, GetDashboardUrl(), browser_settings, nullptr, customer_context,
         main_view_delegate);
     CefRefPtr<CefBrowserView> sidebar_browser_view = CefBrowserView::CreateBrowserView(
-        client, GetSidebarUrl(), browser_settings, nullptr, customer_context,
+        client, GetSidebarUrl(), browser_settings, nullptr,
+        CefRequestContext::GetGlobalContext(),
         sidebar_view_delegate);
     CefWindow::CreateTopLevelWindow(
         new JavanWindowDelegate(browser_view, sidebar_browser_view, client));

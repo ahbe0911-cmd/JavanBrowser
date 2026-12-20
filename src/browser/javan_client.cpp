@@ -15,8 +15,21 @@ int g_live_browser_count = 0;
 bool g_session_restart_pending = false;
 }
 
-JavanClient::JavanClient(std::filesystem::path session_dir)
-    : session_dir_(std::move(session_dir)) {}
+JavanClient::JavanClient(std::filesystem::path session_dir,
+    CefRefPtr<CefRequestContext> customer_context, std::string sidebar_url)
+    : session_dir_(std::move(session_dir)), customer_context_(customer_context),
+      sidebar_url_(std::move(sidebar_url)) {}
+
+bool JavanClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+    CefRefPtr<CefRequest> request, bool user_gesture, bool is_redirect) {
+    CEF_REQUIRE_UI_THREAD();
+    if (!browser || !request) return true;
+    auto context = browser->GetHost()->GetRequestContext();
+    // The persistent office profile must never navigate to a customer website.
+    if (context && context->IsGlobal())
+        return request->GetURL().ToString() != sidebar_url_;
+    return false;
+}
 
 void JavanClient::SetBrowserChrome(CefRefPtr<CefTextfield> address_field,
                                    CefRefPtr<CefWindow> window) {
@@ -69,14 +82,14 @@ void JavanClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
 void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
     if (g_session_restart_pending) g_session_restart_pending = false;
-    if (!main_browser_) main_browser_ = browser;
+    if (!main_browser_ && browser->GetHost()->GetRequestContext()->IsSame(customer_context_))
+        main_browser_ = browser;
     browser_list_.push_back(browser);
     ++g_live_browser_count;
 }
 
 void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
-    CefRefPtr<CefRequestContext> context = browser->GetHost()->GetRequestContext();
     const bool closing_main = main_browser_ && main_browser_->IsSame(browser);
     if (closing_main) main_browser_ = nullptr;
     for (auto it = browser_list_.begin(); it != browser_list_.end(); ++it) {
@@ -96,7 +109,7 @@ void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     }
     if (browser_list_.empty()) {
         messenger_windows_.clear();
-        SessionManager::Instance().ClearAndScheduleDelete(context, session_dir_);
+        SessionManager::Instance().ClearAndScheduleDelete(customer_context_, session_dir_);
         address_field_ = nullptr;
         CefRefPtr<CefWindow> closing_window = window_;
         window_ = nullptr;
