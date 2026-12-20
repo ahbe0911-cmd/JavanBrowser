@@ -16,6 +16,7 @@
 #include "include/views/cef_display.h"
 #include "include/views/cef_label_button.h"
 #include "include/views/cef_panel.h"
+#include "include/views/cef_panel_delegate.h"
 #include "include/views/cef_textfield.h"
 #include "include/views/cef_textfield_delegate.h"
 #include "include/views/cef_window.h"
@@ -173,7 +174,7 @@ private:
     IMPLEMENT_REFCOUNTING(MessengerViewDelegate);
 };
 
-class MobileFooterDelegate : public CefViewDelegate {
+class MobileFooterDelegate : public CefPanelDelegate {
 public:
     CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(1, 12); }
 private:
