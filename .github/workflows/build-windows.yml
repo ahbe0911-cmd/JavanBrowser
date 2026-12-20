@@ -105,7 +105,7 @@ jobs:
         shell: pwsh
         run: |
           $root = "dist/JavanBrowser"
-          $required = @("JavanBrowser.exe", "libcef.dll", "icudtl.dat", "ui/dashboard/index.html", "ui/dashboard/app.js", "ui/dashboard/styles.css", "ui/assets/fonts/Vazirmatn.woff2")
+          $required = @("JavanBrowser.exe", "JavanBrowser.dll", "libcef.dll", "icudtl.dat", "ui/dashboard/index.html", "ui/dashboard/app.js", "ui/dashboard/styles.css", "ui/assets/fonts/Vazirmatn.woff2")
           foreach ($file in $required) {
             $path = Join-Path $root $file
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing distribution file: $file" }
@@ -114,6 +114,22 @@ jobs:
           if (-not (Get-ChildItem "$root/locales" -Filter "*.pak" -File)) { throw "Chromium locales missing." }
           node --check "$root/ui/dashboard/app.js"
           if ($LASTEXITCODE -ne 0) { throw "Dashboard JavaScript syntax check failed." }
+
+      - name: Smoke test sandboxed browser startup
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist/JavanBrowser/JavanBrowser.exe").Path
+          $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
+          try {
+            Start-Sleep -Seconds 12
+            $p.Refresh()
+            if ($p.HasExited) { throw "Browser quit during startup with exit code $($p.ExitCode)." }
+            if ($p.MainWindowHandle -eq 0) { throw "No browser window appeared." }
+            [void]$p.CloseMainWindow()
+            if (-not $p.WaitForExit(20000)) { throw "Browser did not close cleanly." }
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          }
 
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh

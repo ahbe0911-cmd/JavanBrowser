@@ -6,6 +6,7 @@
 #include "database/db_manager.h"
 #include "include/cef_app.h"
 #include "include/cef_sandbox_win.h"
+#include "include/cef_version_info.h"
 
 namespace {
 
@@ -28,17 +29,16 @@ std::filesystem::path GetExecutableDir() {
 
 }  // namespace
 
-int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
-                      LPTSTR lpCmdLine, int nCmdShow) {
-    UNREFERENCED_PARAMETER(hPrevInstance);
+CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance, LPWSTR lpCmdLine,
+    int nCmdShow, void* sandbox_info, cef_version_info_t* version_info) {
+    UNREFERENCED_PARAMETER(version_info);
     UNREFERENCED_PARAMETER(lpCmdLine);
     UNREFERENCED_PARAMETER(nCmdShow);
 
     // Dispatch Chromium subprocesses before browser-only filesystem and font work.
     CefMainArgs main_args(hInstance);
     CefRefPtr<JavanApp> app(new JavanApp());
-    CefScopedSandboxInfo scoped_sandbox;
-    void* sandbox_info = scoped_sandbox.sandbox_info();
+    if (!sandbox_info) return 1;
     const int exit_code = CefExecuteProcess(main_args, app.get(), sandbox_info);
     if (exit_code >= 0) return exit_code;
 
