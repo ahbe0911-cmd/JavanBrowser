@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <windows.h>
 #include "include/cef_app.h"
+#include "include/cef_parser.h"
+#include "include/views/cef_browser_view.h"
 #include "include/cef_values.h"
 #include "include/wrapper/cef_helpers.h"
 
@@ -35,6 +37,17 @@ void JavanClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
         } else {
             address_field_->SetText(url);
         }
+    } else if (browser && frame && frame->IsMain()) {
+        auto view = CefBrowserView::GetForBrowser(browser);
+        auto phone = view ? view->GetWindow() : nullptr;
+        if (phone && window_ && !phone->IsSame(window_)) {
+            CefURLParts parts;
+            const bool parsed = CefParseURL(url, parts);
+            const auto domain = parsed ? CefString(&parts.host).ToString() : std::string();
+            const auto scheme = parsed ? CefString(&parts.scheme).ToString() : std::string();
+            phone->SetTitle((domain.empty() ? std::string("Local page") :
+                scheme + "://" + domain) + " — Javan Mobile");
+        }
     }
 }
 
@@ -64,7 +77,8 @@ void JavanClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
 void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     CEF_REQUIRE_UI_THREAD();
     CefRefPtr<CefRequestContext> context = browser->GetHost()->GetRequestContext();
-    if (main_browser_ && main_browser_->IsSame(browser)) main_browser_ = nullptr;
+    const bool closing_main = main_browser_ && main_browser_->IsSame(browser);
+    if (closing_main) main_browser_ = nullptr;
     for (auto it = browser_list_.begin(); it != browser_list_.end(); ++it) {
         if ((*it)->IsSame(browser)) {
             browser_list_.erase(it);
@@ -72,7 +86,16 @@ void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
         }
     }
     if (g_live_browser_count > 0) --g_live_browser_count;
+    // No auxiliary messenger may outlive its customer session.
+    if (closing_main && !browser_list_.empty()) {
+        const auto remaining = browser_list_;
+        for (const auto& other : remaining) {
+            if (other) other->GetHost()->CloseBrowser(true);
+        }
+        return;
+    }
     if (browser_list_.empty()) {
+        messenger_windows_.clear();
         SessionManager::Instance().ClearAndScheduleDelete(context, session_dir_);
         address_field_ = nullptr;
         CefRefPtr<CefWindow> closing_window = window_;
@@ -91,7 +114,8 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
         !frame->IsMain() || !message) return false;
     // Validate privileged IPC in the browser process, not only in the renderer.
     if (message->GetName() != "javan_navigate_main" &&
-        message->GetName() != "javan_clear_customer_session") return false;
+        message->GetName() != "javan_clear_customer_session" &&
+        message->GetName() != "javan_open_messenger") return false;
     wchar_t executable[MAX_PATH] = {};
     const DWORD length = GetModuleFileNameW(nullptr, executable, MAX_PATH);
     if (length == 0 || length >= MAX_PATH) return true;
@@ -117,6 +141,26 @@ bool JavanClient::OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                      [&](const auto& item) { return item && item->IsSame(browser); }))
         return true;
     if (g_session_restart_pending) return true;
+    if (message->GetName() == "javan_open_messenger") {
+        auto args = message->GetArgumentList();
+        if (sender_url != url + "?view=sidebar" || !main_browser_ ||
+            !args || args->GetSize() != 1 || args->GetType(0) != VTYPE_STRING)
+            return true;
+        const auto service = args->GetString(0).ToString();
+        if (service != "rubika" && service != "shad" &&
+            service != "eitaa" && service != "bale") return true;
+        auto found = messenger_windows_.find(service);
+        if (found != messenger_windows_.end() && found->second &&
+            !found->second->IsClosed()) {
+            found->second->Show();
+            found->second->Activate();
+            return true;
+        }
+        auto phone = JavanApp::OpenMessengerWindow(
+            this, main_browser_->GetHost()->GetRequestContext(), service);
+        if (phone) messenger_windows_[service] = phone;
+        return true;
+    }
     if (message->GetName() == "javan_navigate_main") {
         CefRefPtr<CefListValue> arguments = message->GetArgumentList();
         if (!arguments || arguments->GetSize() < 1 || arguments->GetType(0) != VTYPE_STRING)

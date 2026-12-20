@@ -2,6 +2,8 @@
 
 #include <filesystem>
 #include <list>
+#include <map>
+#include <string>
 #include <windows.h>
 #include <shlobj.h>
 #include "include/cef_client.h"
@@ -88,6 +90,7 @@ private:
     CefRefPtr<CefTextfield> address_field_;
     CefRefPtr<CefWindow> window_;
     CefRefPtr<CefBrowser> main_browser_;
+    std::map<std::string, CefRefPtr<CefWindow>> messenger_windows_;
 
     IMPLEMENT_REFCOUNTING(JavanClient);
 };

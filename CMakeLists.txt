@@ -9,7 +9,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CEF_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/cef")
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CEF_ROOT}/cmake")
 
+set(USE_SANDBOX ON CACHE BOOL "Require Chromium sandbox" FORCE)
 find_package(CEF REQUIRED)
+ADD_LOGICAL_TARGET("cef_sandbox_lib" "${CEF_SANDBOX_LIB_DEBUG}" "${CEF_SANDBOX_LIB_RELEASE}")
 
 # Register the real CEF import library for Debug and Release.
 if(NOT TARGET libcef_lib)
@@ -51,6 +53,8 @@ add_dependencies(JavanBrowser libcef_dll_wrapper)
 target_link_libraries(JavanBrowser PRIVATE
     libcef_lib
     libcef_dll_wrapper
+    cef_sandbox_lib
+    ${CEF_SANDBOX_STANDARD_LIBS}
     crypt32
     gdi32
     ${CEF_STANDARD_LIBS}

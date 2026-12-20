@@ -13,6 +13,7 @@
 #include "include/cef_v8.h"
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_browser_view.h"
+#include "include/views/cef_display.h"
 #include "include/views/cef_label_button.h"
 #include "include/views/cef_panel.h"
 #include "include/views/cef_textfield.h"
@@ -89,10 +90,10 @@ public:
             retval = CefV8Value::CreateBool(true);
             return true;
         }
-        if (name == "navigateMain" && browser_ && !arguments.empty() &&
+        if ((name == "navigateMain" || name == "openMessenger") && browser_ && !arguments.empty() &&
             arguments[0] && arguments[0]->IsString()) {
             CefRefPtr<CefProcessMessage> message =
-                CefProcessMessage::Create("javan_navigate_main");
+                CefProcessMessage::Create(name == "openMessenger" ? "javan_open_messenger" : "javan_navigate_main");
             CefRefPtr<CefListValue> message_args = message->GetArgumentList();
             message_args->SetSize(1);
             message_args->SetString(0, arguments[0]->GetStringValue());
@@ -156,6 +157,87 @@ public:
 private:
     bool sidebar_;
     IMPLEMENT_REFCOUNTING(JavanBrowserViewDelegate);
+};
+
+// A native, resizable phone-inspired window. The web app remains a real
+// top-level Chromium document, not an iframe or a simulated login form.
+class MessengerViewDelegate : public CefBrowserViewDelegate {
+public:
+    cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+    cef_chrome_toolbar_type_t GetChromeToolbarType(CefRefPtr<CefBrowserView>) override {
+        return CEF_CTT_NONE;
+    }
+    CefSize GetPreferredSize(CefRefPtr<CefView>) override { return CefSize(390, 700); }
+    CefSize GetMinimumSize(CefRefPtr<CefView>) override { return CefSize(260, 260); }
+private:
+    IMPLEMENT_REFCOUNTING(MessengerViewDelegate);
+};
+
+class MessengerWindowDelegate : public CefWindowDelegate {
+public:
+    MessengerWindowDelegate(CefRefPtr<CefBrowserView> view, std::string name)
+        : view_(view), name_(std::move(name)) {}
+    cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+    CefRect GetInitialBounds(CefRefPtr<CefWindow>) override {
+        auto display = CefDisplay::GetPrimaryDisplay();
+        if (!display) return CefRect(40, 40, 420, 650);
+        const auto area = display->GetWorkArea();
+        const int width = (std::min)(430, area.width);
+        const int height = (std::min)(880, area.height);
+        return CefRect(area.x + (area.width - width) / 2,
+                       area.y + (area.height - height) / 2, width, height);
+    }
+    void OnWindowCreated(CefRefPtr<CefWindow> window) override {
+        CefBoxLayoutSettings settings;
+        settings.horizontal = 0;
+        settings.default_flex = 0;
+        settings.between_child_spacing = 6;
+        auto layout = window->SetToBoxLayout(settings);
+        window->SetBackgroundColor(0xFF063D33);
+        auto controls = CefPanel::CreatePanel(nullptr);
+        CefBoxLayoutSettings row;
+        row.horizontal = 1;
+        row.default_flex = 1;
+        row.between_child_spacing = 5;
+        controls->SetToBoxLayout(row);
+        controls->SetBackgroundColor(0xFF0A5948);
+        auto handler = new ToolbarButtonHandler([this](int id) {
+            if (!view_) return;
+            auto browser = view_->GetBrowser();
+            if (!browser) return;
+            if (id == 1 && browser->CanGoBack()) browser->GoBack();
+            if (id == 2) browser->Reload();
+            if (id == 3 && browser->CanGoForward()) browser->GoForward();
+        });
+        for (int id = 1; id <= 3; ++id) {
+            auto button = CefLabelButton::CreateLabelButton(
+                handler, id == 1 ? "‹" : (id == 2 ? "⟳" : "›"));
+            button->SetID(id);
+            button->SetTooltipText(id == 1 ? "Back" : (id == 2 ? "Reload" : "Forward"));
+            button->SetMinimumSize(CefSize(45, 34));
+            button->SetBackgroundColor(0xFF15765F);
+            controls->AddChildView(button);
+        }
+        auto footer = CefPanel::CreatePanel(nullptr);
+        footer->SetSize(CefSize(1, 10));
+        footer->SetBackgroundColor(0xFF15765F);
+        window->AddChildView(controls);
+        window->AddChildView(view_);
+        layout->SetFlexForView(view_, 1);
+        window->AddChildView(footer);
+        window->SetTitle(name_ + " — Javan Mobile");
+        window->Show();
+        view_->RequestFocus();
+    }
+    bool CanClose(CefRefPtr<CefWindow>) override {
+        auto browser = view_ ? view_->GetBrowser() : nullptr;
+        return !browser || browser->GetHost()->TryCloseBrowser();
+    }
+    void OnWindowDestroyed(CefRefPtr<CefWindow>) override { view_ = nullptr; }
+private:
+    CefRefPtr<CefBrowserView> view_;
+    std::string name_;
+    IMPLEMENT_REFCOUNTING(MessengerWindowDelegate);
 };
 
 class JavanWindowDelegate : public CefWindowDelegate {
@@ -321,6 +403,24 @@ private:
 
 }  // namespace
 
+CefRefPtr<CefWindow> JavanApp::OpenMessengerWindow(
+    CefRefPtr<CefClient> client, CefRefPtr<CefRequestContext> context,
+    const std::string& service) {
+    CEF_REQUIRE_UI_THREAD();
+    // Only service IDs are accepted over the native bridge.
+    std::string url;
+    if (service == "rubika") url = "https://web.rubika.ir/";
+    else if (service == "shad") url = "https://web.shad.ir/";
+    else if (service == "eitaa") url = "https://web.eitaa.com/";
+    else if (service == "bale") url = "https://web.bale.ai/";
+    else return nullptr;
+    CefBrowserSettings settings;
+    auto view = CefBrowserView::CreateBrowserView(
+        client, url, settings, nullptr, context, new MessengerViewDelegate());
+    if (!view) return nullptr;
+    return CefWindow::CreateTopLevelWindow(new MessengerWindowDelegate(view, service));
+}
+
 void JavanApp::OpenNewCustomerWindow() {
     CEF_REQUIRE_UI_THREAD();
     std::filesystem::path session_dir;
@@ -364,5 +464,7 @@ void JavanApp::OnContextCreated(CefRefPtr<CefBrowser> browser,
         CefV8Value::CreateFunction("navigateMain", handler);
     bridge->SetValue("clearCustomerSession", clear_fn, V8_PROPERTY_ATTRIBUTE_READONLY);
     bridge->SetValue("navigateMain", navigate_fn, V8_PROPERTY_ATTRIBUTE_READONLY);
+    bridge->SetValue("openMessenger", CefV8Value::CreateFunction("openMessenger", handler),
+                     V8_PROPERTY_ATTRIBUTE_READONLY);
     global->SetValue("javanBridge", bridge, V8_PROPERTY_ATTRIBUTE_READONLY);
 }

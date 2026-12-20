@@ -116,3 +116,8 @@ body[data-mode=home]{background:radial-gradient(ellipse at 50% 25%,#164438,#102a
 .service-grid a{background:linear-gradient(145deg,#1b3d35,#122b29);border-color:#6ee7b72b}
 .quick-button.active{background:#10b98124;border-color:#34d39955;color:#a7f3d0}
 .sidebar-footer{background:#102422}
+
+.messenger-launcher{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px 0}
+.messenger-launch{min-width:0;border:1px solid #2b947d66;border-radius:13px;display:flex;align-items:center;flex-direction:column;gap:5px;padding:9px 2px;color:#e8fff5;font:inherit;font-size:11px;background:linear-gradient(145deg,#17493d,#102d27);cursor:pointer;transition:background .15s,border-color .15s}
+.messenger-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:10px;font-size:16px;font-weight:800;background:#23836a;color:white;box-shadow:0 3px 10px #0003}
+.messenger-launch:hover,.messenger-launch:focus-visible{background:#175e4c;border-color:#7ceace;outline:2px solid #7ceace;outline-offset:1px}

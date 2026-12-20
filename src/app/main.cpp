@@ -5,6 +5,7 @@
 #include "app/javan_app.h"
 #include "database/db_manager.h"
 #include "include/cef_app.h"
+#include "include/cef_sandbox_win.h"
 
 namespace {
 
@@ -36,7 +37,9 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     // Dispatch Chromium subprocesses before browser-only filesystem and font work.
     CefMainArgs main_args(hInstance);
     CefRefPtr<JavanApp> app(new JavanApp());
-    const int exit_code = CefExecuteProcess(main_args, app.get(), nullptr);
+    CefScopedSandboxInfo scoped_sandbox;
+    void* sandbox_info = scoped_sandbox.sandbox_info();
+    const int exit_code = CefExecuteProcess(main_args, app.get(), sandbox_info);
     if (exit_code >= 0) return exit_code;
 
     const std::filesystem::path font_path =
@@ -46,7 +49,7 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         AddFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr) > 0;
 
     CefSettings settings;
-    settings.no_sandbox = true;
+    settings.no_sandbox = false;
     settings.multi_threaded_message_loop = false;
     settings.persist_session_cookies = false;
 
@@ -61,7 +64,7 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     CefString(&settings.log_file).FromWString(log_path.wstring());
     settings.log_severity = LOGSEVERITY_WARNING;
 
-    if (!CefInitialize(main_args, settings, app.get(), nullptr)) {
+    if (!CefInitialize(main_args, settings, app.get(), sandbox_info)) {
         if (native_font_loaded) RemoveFontResourceExW(font_path.c_str(), FR_PRIVATE, nullptr);
         return 1;
     }

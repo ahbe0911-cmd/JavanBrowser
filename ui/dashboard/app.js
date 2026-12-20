@@ -54,6 +54,14 @@ DEFAULTS.push({"id":"labor","name":"روابط کار","url":"https://srk.mcls.g
 {"id":"inbr","name":"مقررات ملی ساختمان","url":"https://inbr.ir/","category":"املاک و مسکن","icon":"🏠","favorite":false},
 {"id":"asnaf","name":"نوین اصناف","url":"https://novin.iranianasnaf.ir/","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false},
 {"id":"setad","name":"تدارکات الکترونیکی دولت","url":"https://setadiran.ir/","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false});
+DEFAULTS.push(
+{"id":"mikhak","name":"میخک – خدمات کنسولی","url":"https://mikhak.mfa.gov.ir/","category":"سامانه‌های دولتی","icon":"🌐","favorite":false,"source":"https://mikhak.mfa.gov.ir/form/landing.xhtml"},
+{"id":"sabtman","name":"ثبت من – خدمات ثبت اسناد","url":"https://my.ssaa.ir/","category":"سامانه‌های قضایی","icon":"⚖️","favorite":false,"source":"https://www.taksafir.com/wp-content/uploads/2023/08/1396733622myssaa-help.pdf"},
+{"id":"sahim","name":"سهیم – خدمات هویتی ثبت احوال","url":"https://sahim.sabteahval.ir/","category":"ثبت احوال و پست","icon":"🪪","favorite":false,"source":"https://sahim.sabteahval.ir/"},
+{"id":"hemayat","name":"حمایت – دهک‌بندی و یارانه","url":"https://hemayat.mcls.gov.ir/","category":"کار و رفاه اجتماعی","icon":"🛡️","favorite":false,"source":"https://hemayat.mcls.gov.ir/"},
+{"id":"tracking","name":"رهگیری مرسولات پستی","url":"https://tracking.post.ir/","category":"ثبت احوال و پست","icon":"📦","favorite":false,"source":"https://tracking.post.ir/"},
+{"id":"ntsw","name":"سامانه جامع تجارت ایران","url":"https://www.ntsw.ir/","category":"کسب‌وکار و مجوزها","icon":"📋","favorite":false,"source":"https://www.ntsw.ir/"}
+);
 const $=id=>document.getElementById(id);
 const ICONS={
 landmark:'<path d="M3 10h18M5 10v9m4-9v9m6-9v9m4-9v9M3 21h18M12 3 2 8h20L12 3Z"/>',
@@ -70,17 +78,17 @@ const TONES={blue:["#82a5ff","#82a5ff1c"],green:["#6dd5a2","#6dd5a21c"],teal:["#
 const $svg=(name)=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[name]||ICONS.grid)+'</svg>';
 function load(key,fallback){try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw):fallback}catch(_){return fallback}}
 function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch(_){toast("ذخیره‌سازی در این محیط در دسترس نیست.")}}
-function normalizeUrl(raw){let value=String(raw||"").trim();if(!value)return "";if(!/^https?:\/\//i.test(value))value="https://"+value.replace(/^\/+/, "");try{const url=new URL(value);return url.protocol==="http:"||url.protocol==="https:"?url.href:""}catch(_){return ""}}
+function normalizeUrl(raw){let value=String(raw||"").trim();if(!value)return "";if(!/^https?:\/\//i.test(value))value="https://"+value.replace(/^\/+/, "");try{const url=new URL(value);return (url.protocol==="http:"||url.protocol==="https:")&&!url.username&&!url.password?url.href:""}catch(_){return ""}}
 function host(url){try{return new URL(url).hostname.replace(/^www\./,"")}catch(_){return url}}
 let sites=load("javan_systems_v2",null);
 if(!Array.isArray(sites)){const old=load("javan_systems",null);sites=Array.isArray(old)?old.map(s=>Object.assign({icon:"🌐",favorite:false},s)):DEFAULTS.slice();save("javan_systems_v2",sites)}
 // One-time catalog migration: preserve edits, favorites and existing custom entries.
-if(load("javan_catalog_revision",0)<3){
+if(load("javan_catalog_revision",0)<4){
  const ids=new Set(sites.map(s=>String(s.id)));
  const urls=new Set(sites.map(s=>normalizeUrl(s.url)));
  sites=sites.concat(DEFAULTS.filter(s=>!ids.has(String(s.id))&&!urls.has(normalizeUrl(s.url))));
  save("javan_systems_v2",sites);
- save("javan_catalog_revision",3);
+ save("javan_catalog_revision",4);
 }
 let recent=load("javan_recent_v2",[]);if(!Array.isArray(recent))recent=[];
 let view="all",editingId=null,toastTimer=null;
@@ -158,6 +166,7 @@ $("backupBtn").onclick=()=>{
 $("restoreBtn").onclick=()=>$("restoreFile").click();
 $("restoreFile").onchange=event=>{
  const file=event.target.files&&event.target.files[0];if(!file)return;
+ if(file.size>2*1024*1024){toast("حجم فایل پشتیبان بیش از حد مجاز است.");event.target.value="";return}
  const reader=new FileReader();reader.onload=()=>{
   try{const data=JSON.parse(String(reader.result||""));if(!Array.isArray(data.systems))throw new Error("invalid");
    const valid=data.systems.filter(s=>s&&typeof s.name==="string"&&normalizeUrl(s.url)).map(s=>Object.assign({},s,{url:normalizeUrl(s.url),favorite:!!s.favorite,icon:s.icon||"🌐"}));
@@ -174,12 +183,14 @@ $("clearSessionBtn").onclick=()=>{
 initCategorySelect();render();
 const messengerBar=document.createElement("section");
 messengerBar.setAttribute("aria-label","پیام‌رسان‌های ایرانی");
-messengerBar.style.cssText="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px 0";
-for(const [name,url,color] of [["روبیکا","https://web.rubika.ir/","#497de8"],["ایتا","https://web.eitaa.com/","#c76b16"],["شاد","https://web.shad.ir/","#16856e"],["بله","https://web.bale.ai/","#008b83"]]){
+messengerBar.className="messenger-launcher";
+for(const [name,service,url,mark] of [["روبیکا","rubika","https://web.rubika.ir/","ر"],["شاد","shad","https://web.shad.ir/","ش"],["ایتا","eitaa","https://web.eitaa.com/","ا"],["بله","bale","https://web.bale.ai/","ب"]]){
  const button=document.createElement("button");
- button.type="button";button.textContent=name;button.title=url;
- button.style.cssText="border:0;border-radius:9px;padding:10px 4px;color:white;font:inherit;cursor:pointer;background:"+color;
- button.onclick=()=>{if(window.javanBridge&&typeof window.javanBridge.navigateMain==="function")window.javanBridge.navigateMain(url);else toast("ارتباط با مرورگر برقرار نیست.")};
+ button.type="button";button.className="messenger-launch";button.title=url;
+ const icon=document.createElement("span");icon.textContent=mark;icon.className="messenger-mark";
+ const label=document.createElement("span");label.textContent=name;
+ button.append(icon,label);
+ button.onclick=()=>{if(window.javanBridge&&typeof window.javanBridge.openMessenger==="function")window.javanBridge.openMessenger(service);else toast("ارتباط با پنجره پیام‌رسان برقرار نیست.")};
  messengerBar.appendChild(button);
 }
 $("siteSearch").closest(".sidebar-tools").prepend(messengerBar);
