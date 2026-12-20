@@ -107,3 +107,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{ou
 .home-hint{margin-top:20px;flex:none}
 .search-box,.welcome-mark,.eyebrow,.search-meta{flex-shrink:0}
 @media(max-width:600px){.service-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.service-grid a{padding:12px}}
+
+/* Emerald professional theme */
+:root{--accent:#34d399;--teal:#6ee7b7}
+body[data-mode=home]{background:radial-gradient(ellipse at 50% 25%,#164438,#102a29 42%,#081719 90%)}
+.sidebar-shell{background:linear-gradient(180deg,#153b34,#102422 60%)}
+.brand-mark,.add-site,.search-box button{background:linear-gradient(135deg,#047857,#10b981);box-shadow:0 8px 24px #05966930}
+.service-grid a{background:linear-gradient(145deg,#1b3d35,#122b29);border-color:#6ee7b72b}
+.quick-button.active{background:#10b98124;border-color:#34d39955;color:#a7f3d0}
+.sidebar-footer{background:#102422}
