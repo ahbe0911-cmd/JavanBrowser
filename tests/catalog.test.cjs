@@ -11,4 +11,5 @@ for(const site of sites){
  assert(categories.some(c=>c.name===site.category));
 }
 assert(sites.length>=59);
+assert(!source.includes('save("javan_recent_v2"'), 'Recent visits must remain memory-only');
 console.log(`Catalog: ${sites.length} unique HTTPS destinations in ${categories.length} categories`);

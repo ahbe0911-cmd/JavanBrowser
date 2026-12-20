@@ -114,7 +114,7 @@ let view="all",editingId=null,toastTimer=null;
 function toast(message){$("toast").textContent=message;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2200)}
 function categoryTone(category){const c=CATEGORIES.find(x=>x.name===category);return TONES[c?c.tone:"slate"]}
 function categoryIcon(category){const c=CATEGORIES.find(x=>x.name===category);return $svg(c?c.icon:"grid")}
-function addRecent(id){recent=[id,...recent.filter(x=>String(x)!==String(id))].slice(0,12);save("javan_recent_v2",recent)}
+function addRecent(id){recent=[id,...recent.filter(x=>String(x)!==String(id))].slice(0,12)}
 function openSite(site){addRecent(site.id);if(window.javanBridge&&typeof window.javanBridge.navigateMain==="function"){window.javanBridge.navigateMain(site.url)}else{toast("ارتباط با پنجره اصلی مرورگر برقرار نیست.")}render()}
 function makeAction(label,symbol,cls,handler){const b=document.createElement("button");b.type="button";b.className="site-action "+cls;b.textContent=symbol;b.title=label;b.setAttribute("aria-label",label);b.onclick=event=>{event.stopPropagation();handler()};return b}
 function makeSiteRow(site){
