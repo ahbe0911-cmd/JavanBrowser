@@ -141,7 +141,7 @@ jobs:
           $clock = [Diagnostics.Stopwatch]::StartNew()
           $p = Start-Process -FilePath $exe -ArgumentList '--javan-smoke' -WorkingDirectory (Split-Path $exe) -PassThru
           try {
-            $markers = @('home-test.png', 'sidebar.ok', 'sidebar-test.png', 'extensions.ok')
+            $markers = @('home-test.png', 'sidebar.ok', 'sidebar-test.png', 'long-test.png', 'extensions.ok')
             do {
               Start-Sleep -Milliseconds 250
               $missing = @($markers | Where-Object { !(Test-Path "$smokeRoot\$_") })
@@ -151,12 +151,18 @@ jobs:
               Get-Content "$smokeRoot\extensions.log" -ErrorAction SilentlyContinue
               throw "Browser smoke markers missing: $missing"
             }
-            Write-Host "Dashboard, sidebar, two PNG files and extensions manager ready in $($clock.ElapsedMilliseconds) ms"
-            foreach ($png in @("home-test.png","sidebar-test.png")) {
+            Write-Host "Dashboard, sidebar, three PNG files and extensions manager ready in $($clock.ElapsedMilliseconds) ms"
+            Write-Host "Chrome print command enabled: $(Test-Path "$smokeRoot\print.ok")"
+            foreach ($png in @("home-test.png","sidebar-test.png","long-test.png")) {
               Add-Type -AssemblyName System.Drawing
               $image = [Drawing.Image]::FromFile("$smokeRoot\$png")
               Write-Host "$png $($image.Width) x $($image.Height)"
               if ($image.Width -lt 200 -or $image.Height -lt 200) { throw "Invalid page snapshot" }
+              if ($png -eq "long-test.png") {
+                $marker = $image.GetPixel([int]($image.Width / 2), ($image.Height - 30))
+                if ($image.Height -lt 2200 -or $marker.G -lt 170 -or $marker.R -gt 75) { throw "Bottom of document missing from screenshot" }
+                Write-Host "Full document bottom marker verified."
+              }
               $image.Dispose()
             }
             Start-Sleep -Seconds 1
@@ -180,6 +186,7 @@ jobs:
           path: |
             ~/AppData/Local/JavanBrowser/UserData/home-test.png
             ~/AppData/Local/JavanBrowser/UserData/sidebar-test.png
+            ~/AppData/Local/JavanBrowser/UserData/long-test.png
           if-no-files-found: warn
           retention-days: 7
 

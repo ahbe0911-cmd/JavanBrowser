@@ -3,9 +3,6 @@
 *{box-sizing:border-box}
 html,body{width:100%;height:100%;margin:0}
 body{overflow:hidden;position:relative;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 42%,#1b3154 0,#111e33 38%,#0b1220 78%);color:var(--text);font-family:Vazirmatn,"Segoe UI",Tahoma,sans-serif}
-.ambient{position:absolute;pointer-events:none;border-radius:50%;filter:blur(1px);opacity:.45}
-.ambient-one{width:520px;height:520px;right:-190px;top:-270px;background:radial-gradient(circle,#4469ad35,transparent 70%)}
-.ambient-two{width:500px;height:500px;left:-230px;bottom:-300px;background:radial-gradient(circle,#3db8aa1b,transparent 70%)}
 .topline{height:82px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(24px,4vw,70px);border-bottom:1px solid rgba(180,200,230,.07);position:relative;z-index:1}
 .brand{display:flex;align-items:center;gap:12px}.brand-mark{width:39px;height:39px;display:grid;place-items:center;border-radius:13px;background:linear-gradient(145deg,#9bb4ff,#5478dc);box-shadow:0 9px 24px #5278d944;color:white;font-size:25px;font-weight:900;font-style:italic}.brand-copy{display:flex;flex-direction:column;gap:2px}.brand-copy b{font-size:13px;letter-spacing:.1px}.brand-copy small{font-family:Arial,sans-serif;font-size:8px;letter-spacing:1.8px;color:#8195b5;font-weight:700}
 .top-status{display:flex;align-items:center;gap:9px;color:#91a5c4;font-size:10px}.status-dot{width:7px;height:7px;border-radius:50%;background:#55d5b9;box-shadow:0 0 0 4px #55d5b91c}
@@ -80,7 +77,7 @@ button,input,select{font:inherit}button{color:inherit;cursor:pointer}
 @media(max-height:700px){.sidebar-header{padding-top:12px;padding-bottom:8px}.sidebar-subtitle{margin:11px 0 6px}.quick-button{height:32px}.sidebar-tools{padding-top:8px}.list-heading{margin-top:10px}.category-block{margin-bottom:5px}.category-head{min-height:42px}.site-row{min-height:41px}.sidebar-footer{padding-top:7px;padding-bottom:8px}}
 
 
-body[data-mode=home] .home-root{width:100%;height:100%;min-height:0;display:flex;flex-direction:column;position:relative}
+body[data-mode=home] .home-root{overflow:clip;width:100%;height:100%;min-height:0;display:flex;flex-direction:column;position:relative}
 body[data-mode=sidebar] .home-root{display:none!important}
 body[data-mode=sidebar] .sidebar-root{display:block;width:100%;height:100%}
 body[data-mode=home] .sidebar-root{display:none!important}

@@ -5,6 +5,7 @@
 #include "browser/extension_window.h"
 #include "browser/page_capture.h"
 #include "include/cef_command_line.h"
+#include "include/cef_id_mappers.h"
 #include <fstream>
 #include <algorithm>
 #include <windows.h>
@@ -91,7 +92,22 @@ void JavanClient::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> f
             "document.querySelector('.site-row')?.getBoundingClientRect().height>0) "
             "document.title='JavanSidebarReady';", url, 0);
     } else if (main_browser_ && browser->IsSame(main_browser_) && url + "?view=sidebar" == sidebar_url_) {
-        javan::TestHomeCapture(browser, SmokePath(L"home-test.png"));
+        const int print = cef_id_for_command_id_name("IDC_PRINT");
+        if (print >= 0 && browser->GetHost()->CanExecuteChromeCommand(print)) {
+            std::ofstream(SmokePath(L"print.ok")) << "Chrome print command available";
+        }
+        javan::TestHomeCapture(browser, SmokePath(L"home-test.png"), [frame, url] {
+            // Local test fixture with a bright marker well beyond the initial viewport.
+            if (!frame->IsValid() || frame->GetURL().ToString() != url) return;
+            frame->ExecuteJavaScript(
+                "document.body.style.cssText='display:block;overflow:visible;height:2400px';"
+                "document.documentElement.style.height='2400px';"
+                "let marker=document.createElement('div');"
+                "marker.style.cssText='position:absolute;inset:auto 0 0 0;height:120px;"
+                "background:rgb(24,222,84);z-index:500';"
+                "document.body.appendChild(marker);"
+                "document.title='JavanScrollTest';", url, 0);
+        });
         OpenExtensions(false);
     } else if (url == "chrome://extensions/" && extension_context_ &&
                browser->GetHost()->GetRequestContext()->IsSame(extension_context_)) {
@@ -136,6 +152,10 @@ void JavanClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
 void JavanClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
                                 const CefString& title) {
     CEF_REQUIRE_UI_THREAD();
+    if (SmokeMode() && title == "JavanScrollTest" && main_browser_ && browser->IsSame(main_browser_) &&
+        browser->GetMainFrame() && browser->GetMainFrame()->GetURL().ToString() + "?view=sidebar" == sidebar_url_) {
+        javan::TestHomeCapture(browser, SmokePath(L"long-test.png"));
+    }
     if (SmokeMode() && title == "JavanSidebarReady" && browser->GetMainFrame() &&
         browser->GetMainFrame()->GetURL().ToString() == sidebar_url_) {
         std::ofstream(SmokePath(L"sidebar.ok")) << "sidebar rendered";

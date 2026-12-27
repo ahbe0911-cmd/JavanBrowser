@@ -58,6 +58,7 @@ public:
         : browser_(browser), full_(full), test_(test),
           url_(browser->GetMainFrame()->GetURL().ToString()) {}
 
+    std::function<void()> captured;
     void OnFileDialogDismissed(const std::vector<CefString>& paths) override {
         if (paths.size() != 1) return;
         auto file = std::filesystem::path(paths.front().ToWString());
@@ -73,7 +74,7 @@ public:
         destination_ = file;
         registration_ = browser_->GetHost()->AddDevToolsMessageObserver(this);
         if (!registration_) return Fail();
-        // One operation per browser. Never keep a detached observer or a dead tab alive.
+        // Drop the observation even when Chromium does not send a reply.
         CefPostDelayedTask(TID_UI, new Job([self = CefRefPtr<Capture>(this)] {
             if (self->registration_) self->Fail();
         }), 30000);
@@ -116,7 +117,9 @@ public:
         auto payload = std::make_shared<std::string>(static_cast<const char*>(data), size);
         const auto path = destination_;
         const bool quiet = test_;
+        auto done = std::move(captured);
         Reset();
+        if (done) done();
         if (!CefPostTask(TID_FILE_USER_BLOCKING, new Job([payload, path, quiet] {
             auto json = CefParseJSON(payload->data(), payload->size(), JSON_PARSER_RFC);
             payload->clear();
@@ -141,6 +144,7 @@ private:
         if (!image_id_) Fail();
     }
     void Reset() {
+        captured = {};
         registration_ = nullptr;
         browser_ = nullptr;
     }
@@ -164,8 +168,10 @@ void CapturePage(CefRefPtr<CefBrowser> browser, bool full) {
                                       new Capture(browser, full, false));
 }
 
-void TestHomeCapture(CefRefPtr<CefBrowser> browser, const std::filesystem::path& output) {
+void TestHomeCapture(CefRefPtr<CefBrowser> browser, const std::filesystem::path& output,
+                     std::function<void()> captured) {
     CefRefPtr<Capture> shot = new Capture(browser, true, true);
+    shot->captured = std::move(captured);
     shot->Begin(output);
 }
 }  // namespace javan
