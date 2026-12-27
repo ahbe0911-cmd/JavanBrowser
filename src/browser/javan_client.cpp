@@ -69,7 +69,7 @@ void JavanClient::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> f
             "document.querySelectorAll('.messenger-launch').length===4 && "
             "document.querySelector('.site-row')?.getBoundingClientRect().height>0) "
             "document.title='JavanSidebarReady';", url, 0);
-    } else if (main_browser_ && browser->IsSame(main_browser_) && url.starts_with("file:///")) {
+    } else if (main_browser_ && browser->IsSame(main_browser_) && url + "?view=sidebar" == sidebar_url_) {
         javan::TestHomeCapture(browser, SmokePath(L"home-test.png"));
         OpenExtensions(false);
     } else if (url == "chrome://extensions/" && extension_context_ &&

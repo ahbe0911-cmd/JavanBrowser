@@ -89,11 +89,12 @@ set_property(TARGET JavanCapture PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$
 target_link_libraries(JavanCapture PRIVATE gdiplus comdlg32 shell32 user32 gdi32 ole32
     mfplat mfreadwrite mfuuid)
 set(CSC "$ENV{SystemRoot}/Microsoft.NET/Framework64/v4.0.30319/csc.exe")
+configure_file(tools/update/JavanUpdate.cs JavanUpdate.cs COPYONLY)
 add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/JavanUpdate.exe"
     COMMAND "${CSC}" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001
         /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll
-        /out:JavanUpdate.exe "${CMAKE_CURRENT_SOURCE_DIR}/tools/update/JavanUpdate.cs"
-    DEPENDS tools/update/JavanUpdate.cs
+        /out:JavanUpdate.exe JavanUpdate.cs
+    DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/JavanUpdate.cs"
     VERBATIM)
 add_custom_target(UpdateTool DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/JavanUpdate.exe")
 add_dependencies(JavanBrowser JavanCapture UpdateTool)

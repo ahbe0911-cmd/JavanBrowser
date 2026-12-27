@@ -162,7 +162,7 @@ bool RecordMonitor(HWND owner, RECT bounds, const std::wstring& filename, bool s
         RECT rc{};
         GetClientRect(state.panel,&rc);
         state.button = CreateWindowW(L"BUTTON",L"آماده‌سازی…",WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-            5,5,rc.right-10,rc.bottom-10,state.panel,reinterpret_cast<HMENU>(kStop),cls.hInstance,nullptr);
+            5,5,rc.right-10,rc.bottom-10,state.panel,reinterpret_cast<HMENU>(static_cast<UINT_PTR>(kStop)),cls.hInstance,nullptr);
         if (!state.button) { DestroyWindow(state.panel); return false; }
         font = CreateFontW(-19,0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,0,0,L"Segoe UI");
         SendMessageW(state.button, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
