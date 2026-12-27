@@ -29,6 +29,19 @@ private:
     IMPLEMENT_REFCOUNTING(RemoveProfile);
 };
 
+class ProfileReady final : public CefRequestContextHandler {
+public:
+    explicit ProfileReady(std::function<void()> callback) : ready_(std::move(callback)) {}
+    void OnRequestContextInitialized(CefRefPtr<CefRequestContext>) override {
+        // Release the callback (and its retained client) after a single invocation.
+        auto run = std::move(ready_);
+        if (run) run();
+    }
+private:
+    std::function<void()> ready_;
+    IMPLEMENT_REFCOUNTING(ProfileReady);
+};
+
 class ChromeView final : public CefBrowserViewDelegate {
 public:
     cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
@@ -71,7 +84,7 @@ private:
 
 // Regular Chromium profile is required for chrome://extensions. Never reuse
 // the office context, the private customer context, or a previous customer's directory.
-CefRefPtr<CefRequestContext> NewExtensionContext() {
+CefRefPtr<CefRequestContext> NewExtensionContext(std::function<void()> ready) {
     GUID id{};
     wchar_t guid[40] = {};
     if (FAILED(CoCreateGuid(&id)) || !StringFromGUID2(id, guid, 40)) return nullptr;
@@ -80,7 +93,7 @@ CefRefPtr<CefRequestContext> NewExtensionContext() {
     CefRequestContextSettings cfg;
     CefString(&cfg.cache_path).FromWString(path.wstring());
     cfg.persist_session_cookies = false;
-    auto context = CefRequestContext::CreateContext(cfg, nullptr);
+    auto context = CefRequestContext::CreateContext(cfg, new ProfileReady(std::move(ready)));
     if (!context || context->IsGlobal()) return nullptr;
     return context;
 }

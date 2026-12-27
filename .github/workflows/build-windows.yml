@@ -148,6 +148,7 @@ jobs:
             } while (!$p.HasExited -and $missing.Count -and $clock.Elapsed.TotalSeconds -lt 45)
             if ($missing.Count) {
               Get-Content "$smokeRoot\javan_debug.log" -Tail 30 -ErrorAction SilentlyContinue
+              Get-Content "$smokeRoot\extensions.log" -ErrorAction SilentlyContinue
               throw "Browser smoke markers missing: $missing"
             }
             Write-Host "Dashboard, sidebar, two PNG files and extensions manager ready in $($clock.ElapsedMilliseconds) ms"
@@ -172,13 +173,14 @@ jobs:
           }
 
       - name: Save preview of the bundled dashboard on the clean test machine
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: JavanBrowser-UI
           path: |
             ~/AppData/Local/JavanBrowser/UserData/home-test.png
             ~/AppData/Local/JavanBrowser/UserData/sidebar-test.png
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Build Windows Installer (Inno Setup)

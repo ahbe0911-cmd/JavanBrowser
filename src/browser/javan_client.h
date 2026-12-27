@@ -98,6 +98,8 @@ private:
         return true;
     }
 
+    bool loading_extensions_ = false;
+    void AttachExtensions(bool explain);
     CefRefPtr<CefWindow> extension_window_;
     CefRefPtr<CefRequestContext> extension_context_;
     std::list<CefRefPtr<CefBrowser>> browser_list_;

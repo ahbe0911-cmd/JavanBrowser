@@ -43,6 +43,7 @@ bool JavanClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFra
 
 void JavanClient::OpenExtensions(bool explain) {
     CEF_REQUIRE_UI_THREAD();
+    if (loading_extensions_) return;
     if (extension_window_ && !extension_window_->IsClosed()) {
         extension_window_->Show();
         extension_window_->Activate();
@@ -53,8 +54,24 @@ void JavanClient::OpenExtensions(bool explain) {
         L"فقط افزونهٔ مورد اعتماد را باز کنید. افزونه ممکن است اطلاعات سایت‌ها را بخواند. "
         L"برای استفاده از آن، سایت را در همان پنجره باز کنید. این پروفایل برای مشتری بعدی استفاده نمی‌شود.",
         L"Javan Browser  |  افزونه‌ها", MB_OKCANCEL | MB_ICONINFORMATION | MB_RTLREADING) != IDOK) return;
-    if (!extension_context_) extension_context_ = javan::NewExtensionContext();
+    if (!extension_context_) {
+        // Disk-backed Chrome profiles initialize asynchronously. Creating a view
+        // before OnRequestContextInitialized can fail VerifyBrowserContext.
+        loading_extensions_ = true;
+        extension_context_ = javan::NewExtensionContext([self = CefRefPtr<JavanClient>(this), explain] {
+            self->AttachExtensions(explain);
+        });
+        if (extension_context_) return;
+    }
+    AttachExtensions(explain);
+}
+
+void JavanClient::AttachExtensions(bool explain) {
+    loading_extensions_ = false;
+    if (!main_browser_ || !window_ || window_->IsClosed()) return;
     extension_window_ = javan::ShowExtensions(this, extension_context_);
+    if (SmokeMode()) std::ofstream(SmokePath(L"extensions.log"), std::ios::app)
+        << (extension_window_ ? "extension view attached" : "extension view unavailable") << std::endl;
     if (!extension_window_ && explain) {
         MessageBoxW(nullptr, L"پنجره افزونه‌ها باز نشد.", L"Javan Browser", MB_ICONWARNING);
     }
@@ -63,6 +80,10 @@ void JavanClient::OpenExtensions(bool explain) {
 void JavanClient::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int) {
     if (!SmokeMode() || !frame->IsMain()) return;
     const auto url = frame->GetURL().ToString();
+    if (extension_context_ && browser->GetHost()->GetRequestContext()->IsSame(extension_context_)) {
+        std::ofstream(SmokePath(L"extensions.log"), std::ios::app) << "navigation "
+            << (url.starts_with("chrome://") ? url : "other") << std::endl;
+    }
     if (url == sidebar_url_) {
         frame->ExecuteJavaScript(
             "if(document.body.dataset.mode==='sidebar' && window.javanBridge && "
