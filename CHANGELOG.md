@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0 preview
+- Render the local service sidebar as an Alloy view beside one Chrome view.
+- Add an on-demand, session-specific extensions window with the native Chrome toolbar.
+- Add Chrome print, full-document and viewport PNG, monitor snapshot, crop and silent H.264 recording.
+- Load only visible service groups and coalesce typing events for the 59-entry catalog.
+- Check stable immutable GitHub installer releases in a separate process, including the bundled CEF engine.
+- Exercise sidebar readiness, extension manager navigation and PNG generation on a clean Windows runner.
+- Test synthetic H.264 output and updater validation without a live recording or installation.
+
 ## 1.2.0
 - Maximize the browser window on startup.
 - Keep a persistent right-side services panel while websites load in the main content view.
