@@ -318,9 +318,7 @@ public:
         address_field_->SetPlaceholderText("جستجو یا نشانی وب را وارد کنید");
         address_field_->SetAccessibleName("نوار نشانی Javan Browser");
         address_field_->SetFontList("Vazirmatn, Segoe UI, 14px");
-        address_field_->SetBackgroundColor(0xFF102D27);
-        address_field_->SetTextColor(0xFFF2FFFA);
-        address_field_->SetPlaceholderTextColor(0xFFAECEC4);
+        // Keep native text and background paired in light and dark themes (CEF 150+).
     }
 
     cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }

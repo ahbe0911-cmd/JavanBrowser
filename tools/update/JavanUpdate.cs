@@ -142,7 +142,9 @@ internal static class JavanUpdate {
             using (var file = new FileStream(temp,FileMode.Open,FileAccess.Read,FileShare.Read)) {
                 if (!Verify(file,item)) throw new InvalidDataException();
                 var version = FileVersionInfo.GetVersionInfo(temp);
-                if (version.FileVersion != release.tag_name.Substring(1)+".0") throw new InvalidDataException();
+                var numericVersion = new Version(version.FileMajorPart,version.FileMinorPart,version.FileBuildPart);
+                if (numericVersion != new Version(release.tag_name.Substring(1)) || version.FilePrivatePart != 0)
+                    throw new InvalidDataException();
                 // Do not request elevated privileges here. The installer uses normal Windows UAC.
                 var info = new ProcessStartInfo(temp,"/SILENT /NORESTART /NOCLOSEAPPLICATIONS");
                 info.UseShellExecute = true;

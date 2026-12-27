@@ -4,6 +4,8 @@
 #include <objbase.h>
 #include <filesystem>
 #include <string>
+#include "include/cef_task.h"
+#include "include/cef_request_context_handler.h"
 #include "include/views/cef_box_layout.h"
 #include "include/views/cef_browser_view.h"
 #include "include/views/cef_browser_view_delegate.h"
@@ -12,6 +14,20 @@
 namespace javan {
 namespace {
 constexpr wchar_t kPrefix[] = L"JavanExt-";
+
+class RemoveProfile final : public CefTask {
+public:
+    explicit RemoveProfile(std::filesystem::path path) : path_(std::move(path)) {}
+    void Execute() override {
+        const auto attr = GetFileAttributesW(path_.c_str());
+        if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_REPARSE_POINT)) return;
+        std::error_code ignored;
+        std::filesystem::remove_all(path_,ignored);
+    }
+private:
+    const std::filesystem::path path_;
+    IMPLEMENT_REFCOUNTING(RemoveProfile);
+};
 
 class ChromeView final : public CefBrowserViewDelegate {
 public:
@@ -70,7 +86,8 @@ CefRefPtr<CefRequestContext> NewExtensionContext() {
 }
 
 void PurgeOldExtensionProfiles() {
-    // Only on startup (after CEF's process lock) or after the last browser shuts down.
+    // Snapshot only old GUIDs after acquiring the process lock, before any new
+    // session can start. Do recursive filesystem work away from the UI thread.
     const auto root = SessionManager::Instance().GetSessionsRootDir().parent_path();
     std::error_code ec;
     for (std::filesystem::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
@@ -79,10 +96,7 @@ void PurgeOldExtensionProfiles() {
         if (!name.starts_with(kPrefix) || name.size() != std::size(kPrefix)-1 + 38) continue;
         GUID id{};
         if (FAILED(CLSIDFromString(name.c_str() + std::size(kPrefix)-1, &id))) continue;
-        DWORD attr = GetFileAttributesW(path.c_str());
-        if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_REPARSE_POINT)) continue;
-        std::error_code ignored;
-        std::filesystem::remove_all(path, ignored);
+        CefPostTask(TID_FILE_BACKGROUND, new RemoveProfile(path));
     }
 }
 

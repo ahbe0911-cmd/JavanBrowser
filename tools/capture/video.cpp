@@ -122,7 +122,7 @@ LRESULT CALLBACK StopProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp) {
         DestroyWindow(wnd);
         return 0;
     }
-    if (msg == WM_CLOSE || msg == WM_HOTKEY || (msg == WM_COMMAND && LOWORD(wp)==kStop) ||
+    if (msg == WM_CLOSE || msg == WM_DISPLAYCHANGE || msg == WM_HOTKEY || (msg == WM_COMMAND && LOWORD(wp)==kStop) ||
         (msg == WM_TIMER && !IsWindow(state->owner))) {
         if (!state->stop.exchange(true)) {
             EnableWindow(state->button,FALSE);
@@ -159,12 +159,14 @@ bool RecordMonitor(HWND owner, RECT bounds, const std::wstring& filename, bool s
             WS_POPUP | WS_CAPTION | WS_SYSMENU, bounds.left+16,bounds.top+16,265,105,
             nullptr,nullptr,cls.hInstance,&state);
         if (!state.panel) return false;
+        const int dpi = static_cast<int>(GetDpiForWindow(state.panel));
+        SetWindowPos(state.panel,HWND_TOPMOST,0,0,MulDiv(265,dpi,96),MulDiv(105,dpi,96),SWP_NOMOVE);
         RECT rc{};
         GetClientRect(state.panel,&rc);
         state.button = CreateWindowW(L"BUTTON",L"آماده‌سازی…",WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
             5,5,rc.right-10,rc.bottom-10,state.panel,reinterpret_cast<HMENU>(static_cast<UINT_PTR>(kStop)),cls.hInstance,nullptr);
         if (!state.button) { DestroyWindow(state.panel); return false; }
-        font = CreateFontW(-19,0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,0,0,L"Segoe UI");
+        font = CreateFontW(-MulDiv(19,dpi,96),0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,0,0,L"Segoe UI");
         SendMessageW(state.button, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
         if (!RegisterHotKey(state.panel,kStop,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,VK_F9))
             SetWindowTextW(state.panel,L"Javan Browser  |  ضبط صفحه");

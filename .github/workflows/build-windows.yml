@@ -115,6 +115,8 @@ jobs:
           if (-not (Get-ChildItem "$root/locales" -Filter "*.pak" -File)) { throw "Chromium locales missing." }
           node tests/catalog.test.cjs
           if ($LASTEXITCODE -ne 0) { throw "Catalog validation failed." }
+          node tests/dashboard.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw "Sidebar behavior failed." }
           node --check "$root/ui/dashboard/app.js"
           if ($LASTEXITCODE -ne 0) { throw "Dashboard JavaScript syntax check failed." }
 
