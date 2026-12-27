@@ -1,4 +1,4 @@
-name: Build & Release Javan Browser v1.3.0 (Windows x64)
+name: Build & Release Javan Browser v1.4.0 (Windows x64)
 
 on:
   push:
@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download Latest Stable CEF (Windows x64)
         shell: pwsh
@@ -91,6 +91,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist/JavanBrowser
           New-Item -ItemType Directory -Force -Path release
+          Copy-Item -Path "build/JavanCapture.exe","build/JavanUpdate.exe" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/JavanBrowser.exe" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/*.dll" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/*.bin" -Destination "dist/JavanBrowser/" -ErrorAction SilentlyContinue
@@ -99,13 +100,13 @@ jobs:
           Copy-Item -Path "build/*.dat" -Destination "dist/JavanBrowser/"
           Copy-Item -Path "build/locales" -Destination "dist/JavanBrowser/locales" -Recurse
           Copy-Item -Path "build/ui" -Destination "dist/JavanBrowser/ui" -Recurse
-          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.3.0-Windows-x64.zip" -Force
+          Compress-Archive -Path "dist/JavanBrowser/*" -DestinationPath "release/JavanBrowser-v1.4.0-Windows-x64.zip" -Force
 
       - name: Validate staged browser distribution
         shell: pwsh
         run: |
           $root = "dist/JavanBrowser"
-          $required = @("JavanBrowser.exe", "JavanBrowser.dll", "libcef.dll", "icudtl.dat", "ui/dashboard/index.html", "ui/dashboard/app.js", "ui/dashboard/styles.css", "ui/assets/fonts/Vazirmatn.woff2")
+          $required = @("JavanBrowser.exe", "JavanCapture.exe", "JavanUpdate.exe", "JavanBrowser.dll", "libcef.dll", "icudtl.dat", "ui/dashboard/index.html", "ui/dashboard/app.js", "ui/dashboard/styles.css", "ui/assets/fonts/Vazirmatn.woff2")
           foreach ($file in $required) {
             $path = Join-Path $root $file
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing distribution file: $file" }
@@ -117,13 +118,45 @@ jobs:
           node --check "$root/ui/dashboard/app.js"
           if ($LASTEXITCODE -ne 0) { throw "Dashboard JavaScript syntax check failed." }
 
-      - name: Smoke test sandboxed browser startup
+      - name: Verify PNG, synthetic MP4 and update policy
+        shell: pwsh
+        run: |
+          foreach ($tool in @("JavanCapture", "JavanUpdate")) {
+            $p = Start-Process "dist/JavanBrowser/$tool.exe" -ArgumentList "--self-test" -WorkingDirectory $PWD.Path -PassThru
+            if (!$p.WaitForExit(60000)) { $p.Kill(); throw "$tool timed out" }
+            if ($p.ExitCode -ne 0) { throw "$tool test failed with exit code $($p.ExitCode)" }
+          }
+          $video = [IO.File]::ReadAllBytes("$PWD/test-video.mp4")
+          if ($video.Length -lt 500 -or [Text.Encoding]::ASCII.GetString($video,4,4) -ne "ftyp") { throw "MP4 invalid" }
+          if ((Get-Item test-still.png).Length -lt 80) { throw "PNG invalid" }
+          Write-Host "Synthetic MP4 $($video.Length) bytes; PNG and updater tests passed"
+
+      - name: Smoke test sandboxed browser, services, extensions and full-page capture
         shell: pwsh
         run: |
           $exe = (Resolve-Path "dist/JavanBrowser/JavanBrowser.exe").Path
-          $p = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
+          $smokeRoot = Join-Path $env:LOCALAPPDATA 'JavanBrowser\UserData'
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          $p = Start-Process -FilePath $exe -ArgumentList '--javan-smoke' -WorkingDirectory (Split-Path $exe) -PassThru
           try {
-            Start-Sleep -Seconds 12
+            $markers = @('home-test.png', 'sidebar.ok', 'sidebar-test.png', 'extensions.ok')
+            do {
+              Start-Sleep -Milliseconds 250
+              $missing = @($markers | Where-Object { !(Test-Path "$smokeRoot\$_") })
+            } while (!$p.HasExited -and $missing.Count -and $clock.Elapsed.TotalSeconds -lt 45)
+            if ($missing.Count) {
+              Get-Content "$smokeRoot\javan_debug.log" -Tail 30 -ErrorAction SilentlyContinue
+              throw "Browser smoke markers missing: $missing"
+            }
+            Write-Host "Dashboard, sidebar, two PNG files and extensions manager ready in $($clock.ElapsedMilliseconds) ms"
+            foreach ($png in @("home-test.png","sidebar-test.png")) {
+              Add-Type -AssemblyName System.Drawing
+              $image = [Drawing.Image]::FromFile("$smokeRoot\$png")
+              Write-Host "$png $($image.Width) x $($image.Height)"
+              if ($image.Width -lt 200 -or $image.Height -lt 200) { throw "Invalid page snapshot" }
+              $image.Dispose()
+            }
+            Start-Sleep -Seconds 1
             $p.Refresh()
             if ($p.HasExited) { throw "Browser quit during startup with exit code $($p.ExitCode)." }
             if ($p.MainWindowHandle -eq 0) { throw "No browser window appeared." }
@@ -136,6 +169,16 @@ jobs:
             if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           }
 
+      - name: Save preview of the bundled dashboard on the clean test machine
+        uses: actions/upload-artifact@v4
+        with:
+          name: JavanBrowser-UI
+          path: |
+            ~/AppData/Local/JavanBrowser/UserData/home-test.png
+            ~/AppData/Local/JavanBrowser/UserData/sidebar-test.png
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh
         run: |
@@ -147,8 +190,8 @@ jobs:
       - name: Verify release files
         shell: pwsh
         run: |
-          if (-not (Test-Path "release/JavanBrowser-v1.3.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
-          if (-not (Test-Path "release/JavanBrowser-Setup-v1.3.0.exe")) { throw "Installer EXE missing." }
+          if (-not (Test-Path "release/JavanBrowser-v1.4.0-Windows-x64.zip")) { throw "Portable ZIP missing." }
+          if (-not (Test-Path "release/JavanBrowser-Setup-v1.4.0.exe")) { throw "Installer EXE missing." }
 
       - name: Generate SHA256 checksums
         shell: pwsh
@@ -160,11 +203,10 @@ jobs:
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: JavanBrowser-v1.3.0-Windows-x64
+          name: JavanBrowser-v1.4.0-Windows-x64
           path: |
-            release/JavanBrowser-v1.3.0-Windows-x64.zip
-            release/JavanBrowser-Setup-v1.3.0.exe
+            release/JavanBrowser-v1.4.0-Windows-x64.zip
+            release/JavanBrowser-Setup-v1.4.0.exe
             release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 90
-

@@ -1,5 +1,9 @@
 #include "app/javan_app.h"
 #include "browser/javan_client.h"
+#include "browser/page_capture.h"
+#include "browser/extension_window.h"
+#include "include/cef_id_mappers.h"
+#include "include/cef_command_line.h"
 #include "profiles/session_manager.h"
 
 #include <windows.h>
@@ -144,15 +148,18 @@ class JavanBrowserViewDelegate : public CefBrowserViewDelegate {
 public:
     explicit JavanBrowserViewDelegate(bool sidebar = false) : sidebar_(sidebar) {}
 
-    cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+    // CEF permits only one Chrome-style view in a Chrome window.
+    cef_runtime_style_t GetBrowserRuntimeStyle() override {
+        return sidebar_ ? CEF_RUNTIME_STYLE_ALLOY : CEF_RUNTIME_STYLE_CHROME;
+    }
     cef_chrome_toolbar_type_t GetChromeToolbarType(CefRefPtr<CefBrowserView> browser_view) override {
         return CEF_CTT_NONE;
     }
     CefSize GetPreferredSize(CefRefPtr<CefView> view) override {
-        return sidebar_ ? CefSize(320, 760) : CefSize(1000, 700);
+        return sidebar_ ? CefSize(344, 760) : CefSize(1000, 700);
     }
     CefSize GetMinimumSize(CefRefPtr<CefView> view) override {
-        return sidebar_ ? CefSize(280, 360) : CefSize(600, 400);
+        return sidebar_ ? CefSize(280, 360) : CefSize(360, 320);
     }
 
 private:
@@ -249,6 +256,41 @@ private:
     IMPLEMENT_REFCOUNTING(MessengerWindowDelegate);
 };
 
+int PhotoMenu(HWND owner) {
+    auto menu = CreatePopupMenu();
+    if (!menu) return 0;
+    AppendMenuW(menu, MF_STRING, 20, L"تمام صفحهٔ وب با اسکرول\tCtrl+Shift+S");
+    AppendMenuW(menu, MF_STRING, 21, L"بخش قابل مشاهدهٔ سایت");
+    AppendMenuW(menu, MF_STRING, 22, L"برش دلخواه از صفحه\tCtrl+Shift+X");
+    AppendMenuW(menu, MF_STRING, 23, L"تمام مانیتور");
+    POINT at{};
+    GetCursorPos(&at);
+    const int choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTALIGN |
+        TPM_LAYOUTRTL, at.x, at.y, 0, owner, nullptr);
+    DestroyMenu(menu);
+    return choice;
+}
+
+void RunTool(HWND owner, const wchar_t* name, const wchar_t* option) {
+    wchar_t buffer[MAX_PATH]{};
+    const DWORD n = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
+    if (!n || n >= MAX_PATH) return;
+    const auto exe = std::filesystem::path(buffer).parent_path() / name;
+    auto args = L"\"" + exe.wstring() + L"\" " + option + L" " +
+        std::to_wstring(reinterpret_cast<UINT_PTR>(owner)) + L" " +
+        std::to_wstring(GetCurrentProcessId());
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(exe.c_str(), args.data(), nullptr, nullptr, FALSE, 0, nullptr,
+                       exe.parent_path().c_str(), &startup, &process)) {
+        MessageBoxW(owner, L"ابزار باز نشد. نصب برنامه را بررسی کنید.", L"Javan Browser", MB_ICONERROR);
+        return;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+}
+
 class JavanWindowDelegate : public CefWindowDelegate {
 public:
     JavanWindowDelegate(CefRefPtr<CefBrowserView> browser_view,
@@ -277,6 +319,8 @@ public:
         address_field_->SetAccessibleName("نوار نشانی Javan Browser");
         address_field_->SetFontList("Vazirmatn, Segoe UI, 14px");
         address_field_->SetBackgroundColor(0xFF102D27);
+        address_field_->SetTextColor(0xFFF2FFFA);
+        address_field_->SetPlaceholderTextColor(0xFFAECEC4);
     }
 
     cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
@@ -298,7 +342,9 @@ public:
         CefBoxLayoutSettings toolbar_settings;
         toolbar_settings.horizontal = 1;
         toolbar_settings.default_flex = 0;
-        toolbar_settings.between_child_spacing = 7;
+        toolbar_settings.between_child_spacing = 4;
+        toolbar_settings.inside_border_horizontal_spacing = 7;
+        toolbar_settings.inside_border_vertical_spacing = 5;
         toolbar_settings.cross_axis_alignment = CEF_AXIS_ALIGNMENT_CENTER;
         CefRefPtr<CefBoxLayout> toolbar_layout = toolbar_panel_->SetToBoxLayout(toolbar_settings);
 
@@ -311,6 +357,12 @@ public:
         toolbar_panel_->AddChildView(home_button_);
         toolbar_panel_->AddChildView(address_field_);
         toolbar_panel_->AddChildView(go_button_);
+        toolbar_panel_->AddChildView(CreateToolbarButton(6, "چاپ", "پیش‌نمایش چاپ • Ctrl+P"));
+        toolbar_panel_->AddChildView(CreateToolbarButton(7, "عکس", "عکس کامل، بخش نمایان، برش یا تمام مانیتور"));
+        toolbar_panel_->AddChildView(CreateToolbarButton(8, "ضبط", "فیلم از مانیتور • Ctrl+Shift+R"));
+        toolbar_panel_->AddChildView(CreateToolbarButton(9, "افزونه‌ها", "پنجره جدا برای بارگذاری افزونه از پوشه"));
+        toolbar_panel_->AddChildView(CreateToolbarButton(10, "به‌روزرسانی", "بررسی نسخه برنامه و موتور مرورگر"));
+        toolbar_panel_->AddChildView(CreateToolbarButton(11, "☰", "نمایش یا بستن پنل خدمات"));
         toolbar_layout->SetFlexForView(address_field_, 1);
 
         workspace_panel_->AddChildView(browser_view_);
@@ -325,9 +377,25 @@ public:
         window->AddChildView(root_panel_);
         window->SetTitle("Javan Browser");
         client_->SetBrowserChrome(address_field_, window);
+        window->SetAccelerator(6, 'P', false, true, false, true);
+        window->SetAccelerator(20, 'S', true, true, false, true);
+        window->SetAccelerator(22, 'X', true, true, false, true);
+        window->SetAccelerator(8, 'R', true, true, false, true);
+        window->SetAccelerator(12, 'L', false, true, false, true);
+        window->SetAccelerator(3, VK_F5, false, false, false, true);
         window->Show();
         window->Maximize();
         browser_view_->RequestFocus();
+        static bool checked = false;
+        if (!checked && !CefCommandLine::GetGlobalCommandLine()->HasSwitch("javan-smoke")) {
+            checked = true;
+            RunTool(window->GetWindowHandle(), L"JavanUpdate.exe", L"auto");
+        }
+    }
+
+    bool OnAccelerator(CefRefPtr<CefWindow>, int id) override {
+        HandleToolbarButton(id);
+        return true;
     }
 
     void OnWindowDestroyed(CefRefPtr<CefWindow> window) override {
@@ -365,7 +433,8 @@ private:
         button->SetID(id);
         button->SetTooltipText(tooltip);
         button->SetFontList("Vazirmatn, Segoe UI, 15px");
-        button->SetMinimumSize(CefSize(42, 38));
+        button->SetMinimumSize(CefSize(id < 5 ? 34 : 48, 38));
+        button->SetEnabledTextColors(0xFFF3FFF8);
         button->SetBackgroundColor(0xFF17614F);
         return button;
     }
@@ -374,12 +443,43 @@ private:
         CEF_REQUIRE_UI_THREAD();
         CefRefPtr<CefBrowser> browser = browser_view_ ? browser_view_->GetBrowser() : nullptr;
         if (!browser) return;
+        auto window = browser_view_->GetWindow();
+        if (!window) return;
+        auto native = window->GetWindowHandle();
         switch (id) {
             case 1: if (browser->CanGoBack()) browser->GoBack(); break;
             case 2: if (browser->CanGoForward()) browser->GoForward(); break;
             case 3: browser->Reload(); break;
             case 4: browser->GetMainFrame()->LoadURL(GetDashboardUrl()); break;
             case 5: Navigate(address_field_->GetText()); break;
+            case 6: {
+                auto host = browser->GetHost();
+                const int cmd = cef_id_for_command_id_name("IDC_PRINT");
+                if (cmd >= 0 && host->CanExecuteChromeCommand(cmd))
+                    host->ExecuteChromeCommand(cmd, CEF_WOD_CURRENT_TAB);
+                else host->Print();
+                break;
+            }
+            case 7: {
+                const int choice = PhotoMenu(native);
+                if (choice && browser_view_) HandleToolbarButton(choice);
+                break;
+            }
+            case 8: RunTool(native, L"JavanCapture.exe", L"record"); break;
+            case 9: client_->OpenExtensions(); break;
+            case 10: RunTool(native, L"JavanUpdate.exe", L"check"); break;
+            case 11:
+                sidebar_browser_view_->SetVisible(!sidebar_browser_view_->IsVisible());
+                workspace_panel_->Layout();
+                break;
+            case 12:
+                address_field_->RequestFocus();
+                address_field_->SelectAll(false);
+                break;
+            case 20: javan::CapturePage(browser, true); break;
+            case 21: javan::CapturePage(browser, false); break;
+            case 22: RunTool(native, L"JavanCapture.exe", L"crop"); break;
+            case 23: RunTool(native, L"JavanCapture.exe", L"screen"); break;
             default: break;
         }
     }
@@ -455,6 +555,7 @@ void JavanApp::OpenNewCustomerWindow() {
 void JavanApp::OnContextInitialized() {
     CEF_REQUIRE_UI_THREAD();
     SessionManager::Instance().CleanupStaleSessions();
+    javan::PurgeOldExtensionProfiles();
     OpenNewCustomerWindow();
 }
 

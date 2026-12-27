@@ -98,6 +98,7 @@ function load(key,fallback){try{const raw=localStorage.getItem(key);return raw?J
 function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch(_){toast("ذخیره‌سازی در این محیط در دسترس نیست.")}}
 function normalizeUrl(raw){let value=String(raw||"").trim();if(!value)return "";if(!/^https?:\/\//i.test(value))value="https://"+value.replace(/^\/+/, "");try{const url=new URL(value);return (url.protocol==="http:"||url.protocol==="https:")&&!url.username&&!url.password?url.href:""}catch(_){return ""}}
 function host(url){try{return new URL(url).hostname.replace(/^www\./,"")}catch(_){return url}}
+let view="all",editingId=null,toastTimer=null;
 let sites=load("javan_systems_v2",null);
 if(!Array.isArray(sites)){const old=load("javan_systems",null);sites=Array.isArray(old)?old.map(s=>Object.assign({icon:"🌐",favorite:false},s)):DEFAULTS.slice();save("javan_systems_v2",sites)}
 // One-time catalog migration: preserve edits, favorites and existing custom entries.
@@ -110,12 +111,11 @@ if(load("javan_catalog_revision",0)<5){
 }
 // Recent visits are customer-session data, never persisted in the office profile.
 let recent=[];try{localStorage.removeItem("javan_recent_v2")}catch(_){}
-let view="all",editingId=null,toastTimer=null;
 function toast(message){$("toast").textContent=message;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2200)}
 function categoryTone(category){const c=CATEGORIES.find(x=>x.name===category);return TONES[c?c.tone:"slate"]}
 function categoryIcon(category){const c=CATEGORIES.find(x=>x.name===category);return $svg(c?c.icon:"grid")}
 function addRecent(id){recent=[id,...recent.filter(x=>String(x)!==String(id))].slice(0,12)}
-function openSite(site){addRecent(site.id);if(window.javanBridge&&typeof window.javanBridge.navigateMain==="function"){window.javanBridge.navigateMain(site.url)}else{toast("ارتباط با پنجره اصلی مرورگر برقرار نیست.")}render()}
+function openSite(site){addRecent(site.id);if(window.javanBridge&&typeof window.javanBridge.navigateMain==="function"){window.javanBridge.navigateMain(site.url)}else{toast("ارتباط با پنجره اصلی مرورگر برقرار نیست.")}if(view==="recent")render()}
 function makeAction(label,symbol,cls,handler){const b=document.createElement("button");b.type="button";b.className="site-action "+cls;b.textContent=symbol;b.title=label;b.setAttribute("aria-label",label);b.onclick=event=>{event.stopPropagation();handler()};return b}
 function makeSiteRow(site){
  const row=document.createElement("div");row.className="site-row";
@@ -129,12 +129,15 @@ function makeSiteRow(site){
  row.append(open,actions);return row;
 }
 function persist(){save("javan_systems_v2",sites)}
+function normalizeQuery(value) {
+ return value.trim().toLowerCase().replace(/ي/g,"ی").replace(/ك/g,"ک").replace(/[\s‌]+/g," ");
+}
 function getFilteredSites(){
  let list=sites.slice();
  if(view==="favorites")list=list.filter(s=>s.favorite);
  if(view==="recent")list=recent.map(id=>sites.find(s=>String(s.id)===String(id))).filter(Boolean);
- const q=$("siteSearch").value.trim().toLocaleLowerCase();
- if(q)list=list.filter(s=>(s.name+" "+s.url+" "+s.category).toLocaleLowerCase().includes(q));
+ const q=normalizeQuery($("siteSearch").value);
+ if(q)list=list.filter(s=>normalizeQuery(s.name+" "+s.url+" "+s.category).includes(q));
  return list;
 }
 function render(){
@@ -156,8 +159,14 @@ function render(){
    const count=document.createElement("span");count.className="category-count";count.textContent=String(group.items.length).replace(/\d/g,d=>"۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
    const chevron=document.createElement("span");chevron.className="category-chevron";chevron.textContent="⌄";
    head.append(icon,title,count,chevron);
-   const items=document.createElement("div");items.className="category-sites";group.items.forEach(site=>items.appendChild(makeSiteRow(site)));
-   head.onclick=()=>block.classList.toggle("open");block.append(head,items);root.appendChild(block);
+   const items=document.createElement("div");items.className="category-sites";
+   function expand(open) {
+     if(open&&!items.childElementCount) items.append(...group.items.map(makeSiteRow));
+     head.setAttribute("aria-expanded",String(open));
+     block.classList.toggle("open",open);
+   }
+   expand(index===0||!!$("siteSearch").value.trim());
+   head.onclick=()=>expand(!block.classList.contains("open"));block.append(head,items);root.appendChild(block);
  });
 }
 function openModal(site){
@@ -176,7 +185,10 @@ $("siteForm").addEventListener("submit",event=>{
 });
 $("addSiteBtn").onclick=()=>openModal(null);$("closeModal").onclick=closeModal;$("cancelModal").onclick=closeModal;
 $("siteModal").onclick=event=>{if(event.target===$("siteModal"))closeModal()};
-$("siteSearch").addEventListener("input",render);
+let pendingRender=0;
+$("siteSearch").addEventListener("input",()=>{
+ if(!pendingRender)pendingRender=requestAnimationFrame(()=>{pendingRender=0;render()});
+});
 document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>{view=button.dataset.view;$("siteSearch").value="";render()}));
 $("backupBtn").onclick=()=>{
  const blob=new Blob([JSON.stringify({version:2,systems:sites},null,2)],{type:"application/json"});

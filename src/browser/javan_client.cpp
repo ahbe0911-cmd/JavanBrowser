@@ -2,6 +2,10 @@
 #include "app/javan_app.h"
 #include "profiles/session_manager.h"
 
+#include "browser/extension_window.h"
+#include "browser/page_capture.h"
+#include "include/cef_command_line.h"
+#include <fstream>
 #include <algorithm>
 #include <windows.h>
 #include "include/cef_app.h"
@@ -13,6 +17,12 @@
 namespace {
 int g_live_browser_count = 0;
 bool g_session_restart_pending = false;
+bool SmokeMode() {
+    return CefCommandLine::GetGlobalCommandLine()->HasSwitch("javan-smoke");
+}
+std::filesystem::path SmokePath(const wchar_t* name) {
+    return SessionManager::Instance().GetSessionsRootDir().parent_path() / name;
+}
 }
 
 JavanClient::JavanClient(std::filesystem::path session_dir,
@@ -29,6 +39,44 @@ bool JavanClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFra
     if (context && context->IsGlobal())
         return request->GetURL().ToString() != sidebar_url_;
     return false;
+}
+
+void JavanClient::OpenExtensions(bool explain) {
+    CEF_REQUIRE_UI_THREAD();
+    if (extension_window_ && !extension_window_->IsClosed()) {
+        extension_window_->Show();
+        extension_window_->Activate();
+        return;
+    }
+    if (explain && MessageBoxW(window_ ? window_->GetWindowHandle() : nullptr,
+        L"در پنجره جدید، Developer mode را روشن کنید و با Load unpacked پوشهٔ دارای manifest.json را انتخاب کنید.\n\n"
+        L"فقط افزونهٔ مورد اعتماد را باز کنید. افزونه ممکن است اطلاعات سایت‌ها را بخواند. "
+        L"برای استفاده از آن، سایت را در همان پنجره باز کنید. این پروفایل برای مشتری بعدی استفاده نمی‌شود.",
+        L"Javan Browser  |  افزونه‌ها", MB_OKCANCEL | MB_ICONINFORMATION | MB_RTLREADING) != IDOK) return;
+    if (!extension_context_) extension_context_ = javan::NewExtensionContext();
+    extension_window_ = javan::ShowExtensions(this, extension_context_);
+    if (!extension_window_ && explain) {
+        MessageBoxW(nullptr, L"پنجره افزونه‌ها باز نشد.", L"Javan Browser", MB_ICONWARNING);
+    }
+}
+
+void JavanClient::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int) {
+    if (!SmokeMode() || !frame->IsMain()) return;
+    const auto url = frame->GetURL().ToString();
+    if (url == sidebar_url_) {
+        frame->ExecuteJavaScript(
+            "if(document.body.dataset.mode==='sidebar' && window.javanBridge && "
+            "document.querySelectorAll('.messenger-launch').length===4 && "
+            "document.querySelector('.site-row')?.getBoundingClientRect().height>0) "
+            "document.title='JavanSidebarReady';", url, 0);
+    } else if (main_browser_ && browser->IsSame(main_browser_) && url.starts_with("file:///")) {
+        javan::TestHomeCapture(browser, SmokePath(L"home-test.png"));
+        OpenExtensions(false);
+    } else if (url == "chrome://extensions/" && extension_context_ &&
+               browser->GetHost()->GetRequestContext()->IsSame(extension_context_)) {
+        std::ofstream(SmokePath(L"extensions.ok")) << "chrome://extensions/";
+        browser->GetHost()->CloseBrowser(true);
+    }
 }
 
 void JavanClient::SetBrowserChrome(CefRefPtr<CefTextfield> address_field,
@@ -67,6 +115,11 @@ void JavanClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
 void JavanClient::OnTitleChange(CefRefPtr<CefBrowser> browser,
                                 const CefString& title) {
     CEF_REQUIRE_UI_THREAD();
+    if (SmokeMode() && title == "JavanSidebarReady" && browser->GetMainFrame() &&
+        browser->GetMainFrame()->GetURL().ToString() == sidebar_url_) {
+        std::ofstream(SmokePath(L"sidebar.ok")) << "sidebar rendered";
+        javan::TestHomeCapture(browser, SmokePath(L"sidebar-test.png"));
+    }
     if (main_browser_ && browser && browser->IsSame(main_browser_) && window_) {
         const std::string page_title = title.ToString();
         if (page_title.empty()) {
@@ -108,6 +161,9 @@ void JavanClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
         return;
     }
     if (browser_list_.empty()) {
+        extension_window_ = nullptr;
+        if (extension_context_) SessionManager::Instance().ClearAndScheduleDelete(extension_context_, {});
+        extension_context_ = nullptr;
         messenger_windows_.clear();
         SessionManager::Instance().ClearAndScheduleDelete(customer_context_, session_dir_);
         address_field_ = nullptr;

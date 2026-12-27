@@ -11,6 +11,7 @@
 #include "include/cef_download_handler.h"
 #include "include/cef_life_span_handler.h"
 #include "include/cef_request_handler.h"
+#include "include/cef_load_handler.h"
 #include "include/cef_request_context.h"
 #include "include/views/cef_textfield.h"
 #include "include/views/cef_window.h"
@@ -19,7 +20,8 @@ class JavanClient : public CefClient,
                     public CefLifeSpanHandler,
                     public CefDisplayHandler,
                     public CefDownloadHandler,
-                    public CefRequestHandler {
+                    public CefRequestHandler,
+                    public CefLoadHandler {
 public:
     JavanClient(std::filesystem::path session_dir,
                 CefRefPtr<CefRequestContext> customer_context,
@@ -28,6 +30,9 @@ public:
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
 
+    CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+    void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int status) override;
+    void OpenExtensions(bool explain = true);
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
     bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
         CefRefPtr<CefRequest> request, bool user_gesture, bool is_redirect) override;
@@ -93,6 +98,8 @@ private:
         return true;
     }
 
+    CefRefPtr<CefWindow> extension_window_;
+    CefRefPtr<CefRequestContext> extension_context_;
     std::list<CefRefPtr<CefBrowser>> browser_list_;
     std::filesystem::path session_dir_;
     CefRefPtr<CefRequestContext> customer_context_;
